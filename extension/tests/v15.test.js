@@ -1,0 +1,171 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const I=require('../intelligence.js');
+const MIN=60000,HOUR=3600000,DAY=86400000;
+
+// ---------- Cost by model ----------
+function tasks(now,list){
+  // list: [{tier,cost,category}] → readings + events that taskCosts can learn from
+  const readings=[],events=[];let five=90,t=now-list.length*30*MIN-HOUR;
+  list.forEach((x,i)=>{
+    readings.push({at:t-MIN,five,week:80,source:'authenticated-session'});
+    const id='conv:'+i;
+    events.push({at:t,conversation:'conv',taskId:id,status:'send',complexity:'high',signals:[x.category||'coding'],tier:x.tier});
+    events.push({at:t+4*MIN,conversation:'conv',taskId:id,status:'response-ended',complexity:'high',signals:[x.category||'coding'],tier:x.tier});
+    five-=x.cost;readings.push({at:t+5*MIN,five,week:80,source:'authenticated-session'});
+    t+=30*MIN;
+  });
+  return {readings,events};
+}
+test('model tier from ChatGPT picker labels',()=>{
+  assert.equal(I.modelTier('ChatGPT 5 Thinking'),'thinking');
+  assert.equal(I.modelTier('GPT-5 Instant'),'light');
+  assert.equal(I.modelTier('ChatGPT 5 Pro'),'pro');
+  assert.equal(I.modelTier('ChatGPT'),'standard');
+  assert.equal(I.modelTier(''),null);
+  // New picker labels show reasoning effort
+  assert.equal(I.modelTier('GPT-6.2 Sol High'),'thinking');
+  assert.equal(I.modelTier('GPT-6.2 Sol Low'),'light');
+  assert.equal(I.modelTier('GPT-6.2 Sol'),'standard');
+});
+test('content script tracks Work tasks across the new-chat URL change and new stop button',()=>{
+  const src=fs.readFileSync(path.join(root,'content.js'),'utf8');
+  assert.match(src,/taskKey/);
+  assert.match(src,/A prompt sent from a new chat moves to \/c\/<id>/);
+  assert.match(src,/\^\(stop\|durdur\)/);
+  assert.match(src,/function findModelTrigger/);
+});
+test('task costs remember the model and compare tiers',()=>{
+  const now=Date.now();
+  const {readings,events}=tasks(now,[{tier:'thinking',cost:6},{tier:'light',cost:2},{tier:'thinking',cost:7},{tier:'light',cost:2},{tier:'thinking',cost:6}]);
+  const costs=I.taskCosts(readings,events,now);
+  assert.equal(costs.length,5);
+  assert.deepEqual(costs.map(c=>c.tier),['thinking','light','thinking','light','thinking']);
+  const cmp=I.modelCompare(costs,'coding');
+  assert.deepEqual(cmp.rows.map(r=>r.tier),['light','thinking']);
+  assert.equal(cmp.rows[0].five,2);assert.equal(cmp.rows[1].five,6);
+  const save=I.lighterSaving(cmp,'thinking');
+  assert.equal(save.to,'Instant');assert.equal(save.five,4);
+  assert.equal(I.lighterSaving(cmp,'light'),null,'no saving when already lightest');
+});
+test('fit estimate prefers tasks on the same model when enough exist',()=>{
+  const now=Date.now();
+  const {readings,events}=tasks(now,[{tier:'thinking',cost:8},{tier:'light',cost:1},{tier:'thinking',cost:8},{tier:'light',cost:1},{tier:'thinking',cost:8},{tier:'light',cost:1}]);
+  const costs=I.taskCosts(readings,events,now);
+  const light=I.fitEstimate(costs,{signals:['coding'],band:'high',tier:'light'},{five:5,week:50});
+  const heavy=I.fitEstimate(costs,{signals:['coding'],band:'high',tier:'thinking'},{five:5,week:50});
+  assert.equal(light.verdict,'fits');assert.match(light.basis,/Instant/);
+  assert.equal(heavy.verdict,'unlikely');
+});
+
+// ---------- Weekly pace ----------
+test('weekly pace: daily allowance, used today and run-out forecast',()=>{
+  const now=new Date();now.setHours(18,0,0,0);const t=now.getTime();
+  const reset=t+3*DAY+6*HOUR; // ~3.25 days left → 4 calendar days counting today
+  const readings=[];for(let h=48;h>=0;h--)readings.push({at:t-h*HOUR,week:80-(48-h),five:50}); // 1%/hour → 32% left
+  const latest=readings.at(-1);
+  const p=I.weeklyPace(readings,latest,reset,t);
+  assert.equal(p.status,'too-fast');               // 24%/day: 32% lasts 1.3 days, reset in 3.25
+  assert.ok(p.runOutAt<reset);
+  assert.ok(Math.abs(p.perDay-24)<0.01);
+  assert.ok(Math.abs(p.usedToday-18)<0.01,'18 hours since midnight');
+  assert.ok(Math.abs(p.allowance-50/4)<0.01,'50% at midnight split over 4 calendar days');
+  assert.equal(p.overToday,true);
+  // Slow usage is on track
+  const slow=readings.map(r=>({...r,week:80-(80-r.week)/10}));
+  assert.equal(I.weeklyPace(slow,slow.at(-1),reset,t).status,'on-track');
+});
+test('weekly pace ignores usage before a weekly reset and needs data',()=>{
+  const t=Date.now();
+  assert.equal(I.weeklyPace([],null,t+DAY,t).status,'no-data');
+  const readings=[{at:t-3*HOUR,week:5},{at:t-2*HOUR,week:100},{at:t-HOUR,week:99}];
+  const p=I.weeklyPace(readings,{at:t,week:98},t+6.9*DAY,t);
+  assert.equal(p.status,'learning');
+  assert.ok(p.usedToday<=2.01);
+});
+
+// ---------- Resume after reset ----------
+function backgroundHarness({usage,tabs,snapshot}){
+  const state={};const events={};const alarms={};const sent=[];const notes=[];const created=[];
+  const storage={get:async keys=>{const out={};for(const k of Array.isArray(keys)?keys:[keys])if(Object.hasOwn(state,k))out[k]=state[k];return out;},
+    set:async d=>Object.assign(state,d),remove:async keys=>{for(const k of Array.isArray(keys)?keys:[keys])delete state[k];}};
+  const chrome={
+    runtime:{id:'ext',onInstalled:{addListener:f=>events.installed=f},onStartup:{addListener:f=>events.startup=f},onMessage:{addListener:f=>events.message=f}},
+    alarms:{get:async n=>alarms[n]||null,create:async(n,a)=>{alarms[n]=a;},clear:async n=>{delete alarms[n];return true;},onAlarm:{addListener:f=>events.alarm=f}},
+    sidePanel:{setPanelBehavior:async()=>{},open:async()=>{}},
+    tabs:{onActivated:{addListener:()=>{}},onUpdated:{addListener:()=>{},removeListener:()=>{}},query:async()=>tabs,
+      get:async id=>({...tabs.find(t=>t.id===id),status:'complete'}),update:async(id,p)=>({...tabs.find(t=>t.id===id),...p}),
+      create:async p=>{created.push(p);const t={id:99,status:'complete',url:p.url};tabs.push(t);return t;},
+      sendMessage:async(id,msg)=>{sent.push({id,type:msg.type,text:msg.text});
+        if(msg.type==='ALS_FETCH_USAGE')return {ok:true,...usage,at:Date.now()};
+        if(msg.type==='ALS_CONTEXT_ON_DEMAND')return snapshot;
+        if(msg.type==='ALS_PASTE_PROMPT')return {ok:true};
+        return {ok:true};}},
+    windows:{update:async()=>{}},
+    scripting:{executeScript:async()=>[]},
+    storage:{local:storage},
+    notifications:{create:async(id,o)=>{notes.push({id,...o});return id;},clear:async()=>true,onClicked:{addListener:f=>events.click=f}}
+  };
+  const ctx=vm.createContext({chrome,console,Date,Promise,setTimeout,clearTimeout,fetch:async()=>({ok:false,json:async()=>({})})});
+  ctx.globalThis=ctx;
+  ctx.importScripts=(...files)=>{for(const f of files)vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),ctx,{filename:f});};
+  vm.runInContext(fs.readFileSync(path.join(root,'background.js'),'utf8'),ctx,{filename:'background.js'});
+  return {state,events,alarms,sent,notes,created,ctx};
+}
+const settle=async(n=40)=>{for(let i=0;i<n;i++)await new Promise(r=>setImmediate(r));};
+const SNAPSHOT={conversation:'abc',messages:[
+  {role:'user',text:'Refactor the payment module in src/payments.js and add unit tests for refunds.'},
+  {role:'assistant',text:'I refactored src/payments.js. Next I will add tests for partial refunds and currency rounding.'}]};
+test('limit used up → checkpoint saved, resume armed for the reset, nothing sent',async()=>{
+  const resetFiveAt=Date.now()+2*HOUR;
+  const h=backgroundHarness({usage:{five:1,week:40,scope:'s'.repeat(64),resetFiveAt,resetWeekAt:Date.now()+3*DAY},
+    tabs:[{id:7,status:'complete',active:true,incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
+  h.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/c/abc-123',tab:{id:7}},()=>{});
+  await settle(80);
+  const r=h.state.alsResumeV15;
+  assert.ok(r,'resume armed');
+  assert.equal(r.status,'armed');assert.equal(r.window,'five');assert.equal(r.resetAt,resetFiveAt);
+  assert.equal(r.conversationUrl,'https://chatgpt.com/c/abc-123');
+  assert.match(r.text,/payments/i);
+  assert.equal(h.alarms['als-resume'].when,resetFiveAt+60000);
+  assert.equal(h.state.alsCheckpointsV10.at(-1).source,'auto-limit-reached');
+  assert.ok(h.notes.some(n=>/checkpoint saved/i.test(n.title)));
+  assert.ok(!h.sent.some(s=>s.type==='ALS_PASTE_PROMPT'),'never pastes before the reset');
+});
+test('at reset: notification, click pastes the prompt into that chat (not sent) and clears resume',async()=>{
+  const h=backgroundHarness({usage:{five:50,week:40,scope:'s'.repeat(64)},tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
+  h.state.alsResumeV15={status:'armed',resetAt:Date.now()-1000,window:'five',text:'Continue the refactor…',goal:'Refactor payments',conversationUrl:'https://chatgpt.com/c/abc-123'};
+  h.events.alarm({name:'als-resume'});await settle();
+  assert.equal(h.state.alsResumeV15.status,'due');
+  const note=h.notes.find(n=>n.id.startsWith('als-resume-'));
+  assert.match(note.title,/5-hour limit has reset/);
+  h.events.click(note.id);
+  await new Promise(r=>setTimeout(r,1700));await settle();
+  const paste=h.sent.find(s=>s.type==='ALS_PASTE_PROMPT');
+  assert.equal(paste.id,7);assert.equal(paste.text,'Continue the refactor…');
+  assert.equal(h.state.alsResumeV15,undefined);
+});
+test('auto-resume respects the setting and needs an open conversation',async()=>{
+  const usage={five:1,week:40,scope:'s'.repeat(64),resetFiveAt:Date.now()+HOUR};
+  const off=backgroundHarness({usage,tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc'}],snapshot:SNAPSHOT});
+  off.state.alsSettingsV04={autoResume:false};
+  off.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/c/abc',tab:{id:7}},()=>{});await settle(80);
+  assert.equal(off.state.alsResumeV15,undefined);
+  const home=backgroundHarness({usage,tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/'}],snapshot:SNAPSHOT});
+  home.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/',tab:{id:7}},()=>{});await settle(80);
+  assert.equal(home.state.alsResumeV15,undefined);
+});
+test('offline schedule sends one resume message instead of the generic reset',()=>{
+  const h=backgroundHarness({usage:{five:50,week:40},tabs:[],snapshot:SNAPSHOT});
+  const now=Date.now(),resetFiveAt=now+2*HOUR,resetWeekAt=now+3*DAY;
+  const base={latest:{at:now,five:1,week:40},reader:{resetFiveAt,resetWeekAt},readings:[],events:[],mode:'normal'};
+  const plain=h.ctx.buildOfflineSchedule(base,now).map(e=>e.key);
+  assert.ok(plain.includes('reset-five'));
+  const withResume=h.ctx.buildOfflineSchedule({...base,resume:{status:'armed',window:'five',resetAt:resetFiveAt,goal:'secret goal text'}},now);
+  const keys=withResume.map(e=>e.key);
+  assert.ok(keys.includes('resume'));assert.ok(!keys.includes('reset-five'));assert.ok(keys.includes('reset-week'));
+  const msg=withResume.find(e=>e.key==='resume');
+  assert.equal(msg.at,resetFiveAt+60000);
+  assert.doesNotMatch(msg.text,/secret goal/,'chat content is not sent to the worker');
+});

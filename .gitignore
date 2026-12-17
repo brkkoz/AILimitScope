@@ -1,0 +1,7 @@
+# build output of windows-helper/build.cmd (the shipped copy lives in extension/helper/)
+windows-helper/LimitScopeDock.exe
+*.zip
+node_modules/
+.wrangler/
+.dev.vars
+__pycache__/

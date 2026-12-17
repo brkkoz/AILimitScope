@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI LimitScope</title><link rel="stylesheet" href="panel.css"></head>
+<body><div class="shell">
+ <header class="topbar">
+  <div class="brand"><div class="mark">◔</div><div><strong>AI LimitScope</strong><small id="versionLabel">v—</small></div></div>
+  <div class="sync" title="Connection status"><span class="sync-dot" id="syncDot"></span><span id="updatedAt">Syncing…</span>
+   <button id="miniTopBtn" class="icon-btn" type="button" title="Mini window (stays on top of the ChatGPT app)" aria-label="Open mini window">⧉</button>
+   <button id="refreshUsageBtn" class="icon-btn" type="button" title="Refresh now" aria-label="Refresh usage now">↻</button></div>
+ </header>
+ <nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" class="tab active" data-tab="overview" aria-selected="true" type="button">Overview</button>
+  <button role="tab" class="tab" data-tab="insights" aria-selected="false" type="button">Insights</button>
+  <button role="tab" class="tab" data-tab="tools" aria-selected="false" type="button">Tools</button>
+  <button role="tab" class="tab" data-tab="settings" aria-selected="false" type="button">Settings</button>
+ </nav>
+ <main>
+
+ <!-- ============ OVERVIEW ============ -->
+ <section class="page active" data-page="overview" role="tabpanel">
+  <div class="box">
+   <div class="quota-grid">
+    <div class="metric" id="fiveMetric"><div class="metric-label">5-HOUR</div><div class="metric-value" id="fiveValue">—</div><div class="track"><div class="track-fill" id="fiveFill"></div></div><div class="reset-label" id="fiveReset">Reset unknown</div></div>
+    <div class="metric" id="weekMetric"><div class="metric-label">WEEKLY</div><div class="metric-value" id="weekValue">—</div><div class="track"><div class="track-fill" id="weekFill"></div></div><div class="reset-label" id="weekReset">Reset unknown</div></div>
+   </div>
+   <div class="pace" id="paceBox" hidden>
+    <div class="pace-head"><span>Weekly pace</span><span id="pacePill" class="pill neutral">Learning</span></div>
+    <div class="pace-track" title="Used today vs. today's share of the weekly limit"><div class="pace-fill" id="paceFill"></div></div>
+    <div class="pace-text"><span id="paceToday">—</span><span id="paceForecast"></span></div>
+   </div>
+  </div>
+
+  <div class="box fit-card" id="fitSection">
+   <div class="section-heading"><h2>Next prompt</h2><span id="fitPill" class="pill neutral">Type a prompt</span></div>
+   <p class="lead" id="fitDescription">Start typing in ChatGPT to see if it fits.</p>
+   <div class="model-row" id="fitModels" hidden></div>
+   <button id="lighterModelBtn" class="warn-btn full" type="button" hidden>Switch next message to a lighter model</button>
+   <p class="hint" id="lighterModelResult" role="status"></p>
+   <p class="muted"><span id="fitBasis"></span> Learned tasks: <b id="overviewLearned">0</b></p>
+  </div>
+
+  <div class="tiles">
+   <div class="tile"><span>Risk</span><strong><span id="riskPill" class="pill neutral">Unknown</span></strong></div>
+   <div class="tile"><span>Task</span><strong id="overviewTask">Idle</strong></div>
+   <div class="tile"><span>Plan</span><strong id="overviewPlan">—</strong></div>
+   <div class="tile"><span>Runs out</span><strong id="overviewEta">—</strong></div>
+  </div>
+  <p class="muted center" id="riskDescription">Waiting for usage data.</p>
+ </section>
+
+ <!-- ============ INSIGHTS ============ -->
+ <section class="page" data-page="insights" role="tabpanel" hidden>
+  <div class="box">
+   <div class="section-heading"><h2>Burn rate</h2><span id="livePill" class="pill neutral">Calibrating</span></div>
+   <div class="live-grid"><div><span>5-hour</span><strong id="burnFive">—</strong></div><div><span>Weekly</span><strong id="burnWeek">—</strong></div><div><span>Runs out</span><strong id="burnEta">—</strong></div><div><span>Confidence</span><strong id="burnConfidence">—</strong></div></div>
+   <canvas id="trendCanvas" width="620" height="124" aria-label="Recently observed remaining limits"></canvas>
+   <p class="muted" id="chartFootnote">Chart appears after two readings.</p>
+   <p class="muted" id="liveFootnote" hidden></p>
+  </div>
+
+  <div class="box">
+   <div class="section-heading"><h2>Current task</h2><span id="activityPill" class="pill neutral">Idle</span></div>
+   <p class="lead small" id="activityDescription">No active task detected.</p>
+   <div class="plan-progress" id="planProgressBox" hidden><div class="plan-head"><span>Visible plan</span><strong id="planProgressText">—</strong></div><div class="track"><div class="track-fill violet" id="planProgressFill"></div></div><p class="muted">As shown by ChatGPT · not verified</p></div>
+   <div class="live-grid tight"><div><span>Signal</span><strong id="taskSignal">—</strong></div><div><span>Interruption risk</span><strong><span id="taskRiskPill" class="pill neutral">—</span></strong></div></div>
+   <p class="muted" id="taskRiskDescription"></p>
+   <p class="muted" id="taskEta" hidden></p><p class="muted" id="taskRiskFootnote" hidden></p>
+   <div class="feedback"><span>Was the last warning…</span><button id="riskUsefulBtn" class="chip" type="button">Useful</button><button id="riskFalseBtn" class="chip" type="button">False alarm</button><button id="riskLateBtn" class="chip" type="button">Too late</button></div>
+   <p class="muted" id="riskFeedbackResult"></p>
+   <p class="muted" id="preflightInfo" hidden></p>
+  </div>
+
+  <div class="box">
+   <div class="section-heading"><h2>Cost by model</h2><span id="modelCostPill" class="pill neutral">Learning</span></div>
+   <div class="model-table" id="modelCostTable"></div>
+   <p class="muted" id="modelCostNote">Shows after 2 finished tasks on each of two models.</p>
+  </div>
+
+  <div class="box">
+   <div class="section-heading"><h2>Learning</h2><span id="learningPill" class="pill neutral">Collecting</span></div>
+   <div class="live-grid tight"><div><span>5h samples</span><strong id="learningFiveCount">—</strong></div><div><span>Weekly samples</span><strong id="learningWeekCount">—</strong></div><div><span>5h error</span><strong id="learningFiveScore">—</strong></div><div><span>Weekly error</span><strong id="learningWeekScore">—</strong></div></div>
+   <p class="muted" id="learningSummary"></p>
+  </div>
+ </section>
+
+ <!-- ============ TOOLS ============ -->
+ <section class="page" data-page="tools" role="tabpanel" hidden>
+  <div class="box tool resume-card" id="resumeCard">
+   <div class="tool-head"><div class="tool-icon">↻</div><div class="grow"><h2>Resume after reset</h2><p id="resumeSub">Save this chat now; at reset you get a reminder and the continuation prompt is pasted for you.</p></div><span id="resumePill" class="pill neutral">Off</span></div>
+   <div id="resumeArmed" class="resume-armed" hidden>
+    <div class="resume-when"><span>Reminder</span><strong id="resumeWhen">—</strong></div>
+    <p class="muted" id="resumeGoal"></p>
+    <div class="button-row"><button id="resumeContinueBtn" class="primary" type="button">Continue now</button><button id="resumeCancelBtn" class="subtle" type="button">Cancel</button></div>
+   </div>
+   <button id="resumeArmBtn" class="primary full" type="button">Save &amp; remind me at reset</button>
+   <p class="hint" id="resumeResult" role="status"></p>
+  </div>
+
+  <div class="box tool">
+   <div class="tool-head"><div class="tool-icon">✦</div><div><h2>Save Limit plan</h2><p>A step plan for the current chat, based on what's left.</p></div></div>
+   <button id="planBtn" class="primary full" type="button">Analyze current task</button>
+   <div id="planSummary" class="task-result" hidden></div>
+   <details id="planTextDetails" class="inline-disclosure" hidden><summary>Full plan</summary><textarea id="planPreview" class="text-preview" aria-label="Save Limit plan"></textarea></details>
+   <button id="planCopyBtn" class="subtle full" type="button" hidden>Copy plan</button>
+   <p id="planResult" class="hint" role="status"></p>
+  </div>
+
+  <div class="box tool">
+   <div class="tool-head"><div class="tool-icon">⚑</div><div><h2>Checkpoint</h2><p>Save where the task is, to continue safely later.</p></div></div>
+   <button id="checkpointBtn" class="primary full" type="button">Capture current task</button>
+   <div id="checkpointSummary" class="task-result" hidden></div>
+   <details id="checkpointTextDetails" class="inline-disclosure" hidden><summary>Continuation prompt</summary><textarea id="checkpointPreview" class="text-preview" aria-label="Continuation prompt"></textarea></details>
+   <div class="button-row"><button id="checkpointCopyBtn" class="subtle" type="button" hidden>Copy prompt</button><button id="checkpointSaveEditsBtn" class="subtle" type="button" hidden>Save edits</button></div>
+   <p id="checkpointResult" class="hint" role="status"></p>
+   <p class="muted" id="checkpointHistory"></p>
+  </div>
+
+  <div class="box tool">
+   <div class="tool-head"><div class="tool-icon">⇣</div><div><h2>Lighter model</h2><p>Switch ChatGPT's model for your <b>next</b> message. A running reply is never changed.</p></div></div>
+   <button id="lighterModelBtn2" class="subtle full" type="button">Switch to a lighter model</button>
+   <p class="hint" id="lighterModelResult2" role="status"></p>
+  </div>
+ </section>
+
+ <!-- ============ SETTINGS ============ -->
+ <section class="page" data-page="settings" role="tabpanel" hidden>
+  <div class="box">
+   <div class="section-heading"><h2>Limit alerts</h2></div>
+   <label class="setting"><span>Notify when a limit gets low</span><input type="checkbox" class="switch" id="lowLimitAlertsToggle" checked></label>
+   <div class="threshold-row">
+    <label for="fiveThreshold">5-hour at <span class="threshold-input"><input id="fiveThreshold" inputmode="numeric" type="number" min="0" max="100" step="1" value="20">%</span></label>
+    <label for="weekThreshold">Weekly at <span class="threshold-input"><input id="weekThreshold" inputmode="numeric" type="number" min="0" max="100" step="1" value="10">%</span></label>
+   </div>
+   <label class="setting"><span>Warn before a running task hits the limit</span><input type="checkbox" class="switch" id="notificationsToggle" checked></label>
+   <div class="button-row"><button id="saveAlertsBtn" type="button" class="primary">Save</button><button id="testNotificationBtn" type="button" class="subtle">Test alert</button></div>
+   <p class="hint" id="thresholdSaved" role="status"></p><p class="hint" id="notificationStatus" role="status"></p>
+  </div>
+
+  <div class="box channel-card" id="desktopCard">
+   <div class="channel-head"><div class="channel-icon desk" aria-hidden="true">▣</div><div class="grow"><h2>ChatGPT desktop app</h2><small id="desktopSub">Limits are per account, so the app's usage shows here too</small></div><span class="pill neutral" id="desktopPill">Off</span></div>
+   <label class="setting"><span>Desktop mode <small class="sub">reads your limits in the background and shows them on the app</small></span><input type="checkbox" class="switch" id="desktopModeToggle"></label>
+   <button id="miniBtn" class="primary full" type="button">Open mini window</button>
+   <p class="hint" id="desktopStatus" role="status"></p>
+   <div class="dock-block" id="dockBlock" hidden>
+    <div class="dock-row"><div class="grow"><strong>Badge on the ChatGPT app</strong><small id="dockSub">Windows · sits on the app window and follows it</small></div><span class="pill neutral" id="dockPill">Off</span></div>
+    <button id="dockDownload" class="primary full" type="button" hidden>Install Windows helper</button>
+    <button id="dockShowBtn" class="subtle full" type="button" hidden>Show the badge again</button>
+    <p class="hint" id="dockStatus" role="status"></p>
+   </div>
+  </div>
+
+  <div class="box channel-card" id="telegramCard">
+   <div class="channel-head"><div class="channel-icon tg" aria-hidden="true">➤</div><div class="grow"><h2>Telegram</h2><small id="telegramSub">Alerts on your phone</small></div><span class="pill neutral" id="telegramPill">Off</span></div>
+   <div id="telegramSetup">
+    <ol class="steps">
+     <li><span class="step-n">1</span><div class="grow"><strong>Create a bot</strong><small>Send <code>/newbot</code> to BotFather, copy the token.</small></div><a class="link-btn" href="https://t.me/BotFather" target="_blank" rel="noopener">Open</a></li>
+     <li><span class="step-n">2</span><div class="grow"><strong>Paste the token</strong><input id="telegramToken" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…"></div></li>
+     <li><span class="step-n">3</span><div class="grow"><strong>Say “hi” to your bot</strong><small id="telegramChatLabel">Then find your chat.</small><input id="telegramChat" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="Chat ID"></div><button id="telegramFindBtn" class="link-btn" type="button">Find</button></li>
+    </ol>
+    <button id="telegramSaveBtn" class="primary full" type="button">Connect Telegram</button>
+   </div>
+   <div id="telegramConnected" class="connected" hidden>
+    <label class="setting"><span>Send alerts to Telegram</span><input type="checkbox" class="switch" id="telegramToggle"></label>
+    <div class="button-row"><button id="telegramTestBtn" class="subtle" type="button">Send test</button><button id="telegramDisconnectBtn" class="danger-outline" type="button">Disconnect</button></div>
+   </div>
+   <p class="hint" id="telegramStatus" role="status"></p>
+  </div>
+
+  <div class="box channel-card" id="offlineCard">
+   <div class="channel-head"><div class="channel-icon cloud" aria-hidden="true">☁</div><div class="grow"><h2>Computer-off alerts</h2><small id="offlineSub">Resets &amp; run-out warnings via Telegram</small></div><span class="pill neutral" id="offlinePill">Off</span></div>
+   <div id="offlineSetup">
+    <ol class="steps">
+     <li><span class="step-n">1</span><div class="grow"><strong>Create your free worker</strong><small>15-minute guide, no coding.</small></div><button id="offlineGuideBtn" class="link-btn" type="button">Guide</button></li>
+     <li><span class="step-n">2</span><div class="grow"><strong>Worker address</strong><input id="offlineUrl" class="text-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev"></div></li>
+     <li><span class="step-n">3</span><div class="grow"><strong>Secret</strong><small>Paste the same value into the worker.</small><input id="offlineSecret" class="text-input" type="password" autocomplete="off" spellcheck="false"></div><button id="offlineGenBtn" class="link-btn" type="button">New</button></li>
+    </ol>
+    <button id="offlineSaveBtn" class="primary full" type="button">Connect</button>
+   </div>
+   <div id="offlineConnected" class="connected" hidden>
+    <label class="setting"><span>Send computer-off alerts</span><input type="checkbox" class="switch" id="offlineToggle"></label>
+    <ul class="schedule" id="offlineSchedule"></ul>
+    <div class="button-row"><button id="offlineTestBtn" class="subtle" type="button">Send test</button><button id="offlineDisconnectBtn" class="danger-outline" type="button">Disconnect</button></div>
+   </div>
+   <p class="hint" id="offlineStatus" role="status"></p>
+  </div>
+
+  <div class="box">
+   <div class="section-heading"><h2>General</h2></div>
+   <label class="setting"><span>Automatic usage monitoring</span><input type="checkbox" class="switch" id="autoUsageToggle" checked></label>
+   <label class="setting"><span>Show widget on ChatGPT</span><input type="checkbox" class="switch" id="widgetToggle" checked></label>
+   <label class="setting"><span>Show “will it fit?” hint</span><input type="checkbox" class="switch" id="fitToggle" checked></label>
+   <label class="setting"><span>Auto-save chat when a limit runs out</span><input type="checkbox" class="switch" id="autoResumeToggle" checked></label>
+   <details class="inline-disclosure"><summary>Connection details</summary><p class="muted" id="quotaStatus"></p><p class="muted" id="readerStatus"></p></details>
+   <details class="inline-disclosure"><summary>Privacy</summary><p class="muted">Everything stays on this device. Usage is read from your signed-in ChatGPT tab via an unofficial endpoint that may change. Chats are read only when you press a Tools button, or — if “Auto-save chat” is on — once when a limit runs out, to save a checkpoint. The continuation prompt is pasted, never sent. Desktop mode keeps one pinned chatgpt.com tab open. The optional Windows helper (badge on the ChatGPT app) receives only the numbers it shows (percentages, reset times, pace); it never sees chats and does not read or change the ChatGPT app. Not affiliated with OpenAI.</p></details>
+   <div class="button-row"><button id="exportBtn" class="subtle" type="button">Export data</button><button id="clearBtn" class="danger-outline" type="button">Clear data</button></div>
+  </div>
+ </section>
+ <footer><span id="footerVersion"></span> · Local-first · Not affiliated with OpenAI</footer>
+ </main></div><script src="engine.js"></script><script src="intelligence.js"></script><script src="context-planner.js"></script><script src="panel.js"></script></body></html>

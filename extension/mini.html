@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI LimitScope · mini</title><link rel="stylesheet" href="mini.css"></head>
+<body>
+ <div class="mini" id="mini" role="status" aria-live="polite">
+  <div class="row" id="fiveRow"><span class="lbl">5h</span><div class="bar"><i id="fiveFill"></i></div><strong id="fiveVal">—</strong><small id="fiveReset"></small></div>
+  <div class="row" id="weekRow"><span class="lbl">7d</span><div class="bar"><i id="weekFill"></i></div><strong id="weekVal">—</strong><small id="weekReset"></small></div>
+  <div class="foot"><span class="dot" id="dot" title="Waiting for data"></span><span id="pace">Syncing…</span><span class="task" id="task" hidden>● Running</span></div>
+ </div>
+ <div class="controls" id="controls">
+  <button id="pipBtn" type="button">Keep on top</button>
+  <p id="pipNote">Puts this mini view above every window, including the ChatGPT app.</p>
+ </div>
+ <script src="engine.js"></script><script src="intelligence.js"></script><script src="mini.js"></script>
+</body></html>

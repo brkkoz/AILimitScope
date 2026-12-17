@@ -1,0 +1,124 @@
+# AI LimitScope v1.7.0 — Badge on the ChatGPT desktop app (Windows)
+
+## Added
+- **Badge on the ChatGPT app.** With Desktop mode on (Windows), a small badge sits on the top edge of the ChatGPT app window: 5-hour and weekly %, 5-hour reset countdown, a live/running dot. It follows the window, hides when the app is minimised, can be dragged (position remembered). **Click it to open the full AI LimitScope panel** in a small window next to it (clicking the tray icon does the same); right-click for options. A tray icon shows the tighter limit as a number.
+- **One-click setup.** Settings → Desktop mode → **Install Windows helper**: the extension downloads the bundled helper and runs it (Windows shows one "Run anyway?" prompt until the file is code-signed). The helper installs itself for the current user (no admin), finds the AI LimitScope extension ID in Chrome/Edge/Brave profiles on its own, and the extension picks it up automatically within ~30 s. No zip, no script, no ID to paste, no "Check" button. A newer bundled helper is offered as **Update helper** (one click, installs silently with a self-closing confirmation). The tray menu has "Uninstall helper…".
+- **Light on the PC.** The helper reacts to Windows window events instead of polling (~0.2% of one CPU core while idle, ~36 MB memory).
+- New permissions: `nativeMessaging` ("Communicate with cooperating native applications"), `downloads` and `downloads.open` (to run the helper installer with one click).
+
+## Privacy
+- The helper receives only the numbers it shows; never chats, titles or URLs (enforced by a test). It has no network access, does not read or change the ChatGPT app (window events are received out of context), and writes only to `%LOCALAPPDATA%\AILimitScope` and its per-user browser registration.
+
+## Fixed
+- Turning a setting on no longer shows a stray "Desktop mode off" message.
+
+## Tests
+- 128 Node tests (10 new). Helper checked on real windows: follows moves, hides on minimise, stays directly above the app; self-install checked against sample Chrome/Edge profiles and found the real extension.
+
+# AI LimitScope v1.6.0 — Desktop app mode
+
+## Added
+- **For people who use the ChatGPT desktop app.** Usage limits are per account, so usage in the app is visible to the extension as long as Chrome can read your account.
+- **Desktop mode** (Settings → ChatGPT desktop app): keeps one pinned chatgpt.com tab in the background (opened without taking focus, kept from being unloaded to save memory) so limits keep updating while you work in the app. Re-opened at most every 10 minutes if closed and the mode is on.
+- **Mini window** (header ⧉ button or Settings): a small 300×228 window in the bottom-right corner with 5-hour and weekly %, reset countdowns, weekly pace and a "Running" marker. **Keep on top** puts it above every window, including the ChatGPT app (Chrome Document Picture-in-Picture). The window title also shows "23% · 40%" for the taskbar.
+- "Open ChatGPT" status now points to Desktop mode.
+
+## Not possible in the desktop app
+- Typing hint, model switch, task detection, checkpoints and paste need the ChatGPT web page; the desktop app does not accept extensions.
+
+## Tests
+- 118 Node tests (5 new: pinned background tab, reuse/wake of an existing tab, never opened when off, web pages cannot trigger it, mini window reads storage only). `tests/mini-harness.html` for a visual check.
+
+# AI LimitScope v1.5.2 — History no longer resets
+
+## Fixed
+- **Learning dropped to 0 after a page refresh.** The account fingerprint combined user id + account id, but ChatGPT's session sometimes omits the account id (after a reload, in Work/workspace views). The fingerprint then changed, the extension treated it as a different account and deleted the history. The fingerprint is now the stable user id; older fingerprints of the same person are recognised and their history is re-labelled, not deleted.
+- A real switch to another account no longer deletes anything: each account's readings and task history are parked locally (up to 3 accounts) and restored when that account is used again. Data is still never mixed between accounts. *Clear data* also removes the parked history.
+
+## Tests
+- 113 Node tests (same-user fingerprint change keeps history; account switch parks and restores).
+
+# AI LimitScope v1.5.1 — Work task detection fix
+
+## Fixed
+- **Task stayed "Idle" while a Work task ran.** A prompt sent from a new chat moves to `/c/<id>` once ChatGPT starts it; the extension lost track of it. The task now keeps one id across that change, so its start, running state and end (and its cost) are recorded.
+- A reply or Work task that was already running when the page/extension loaded is now detected.
+- New ChatGPT UI: plain "Stop"/"Durdur" button in the composer is recognised; the model pill in the composer (e.g. "GPT-6.2 Sol High") is used for cost-by-model and the lighter-model button. Reasoning effort in the label counts: High → Thinking tier, Low → light tier.
+
+## Tests
+- 112 Node tests; new `tests/work-fixture.html` mimics the new Work UI (URL change, plain Stop button, composer model pill).
+
+# AI LimitScope v1.5.0 — Planning release
+
+## Added
+- **Cost by model**: every task now remembers which ChatGPT model it was sent with (Instant / Auto / Thinking / Pro, from the model picker label). The panel learns the median cost of one task per model and shows it in the *Next prompt* card ("Instant ~2% · Thinking ~6%") and in Insights → *Cost by model*. The lighter-model button shows the expected saving ("Switch to Instant · saves ~4%"). "Will it fit?" now prefers your past tasks on the same model.
+- **Weekly pace**: under the usage cards — today's share of the weekly limit (what's left ÷ days to reset), what you used today, and at the recent rate when it runs out vs. the reset ("Too fast · Runs out Thu 20:57 · reset Fri 04:03").
+- **Resume after reset**: when a limit is used up (≤ 2% left) and a conversation is open, a checkpoint is saved automatically and a reminder is set for the reset. At reset a Chrome notification (and Telegram, via the computer-off worker when it is on) appears; clicking it opens that chat and pastes the continuation prompt into the message box. **It is never sent automatically.** Manual *Save & remind me* and *Continue now* in Tools; setting *Auto-save chat when a limit runs out*.
+- The computer-off worker gets one "limit reset — continue" message instead of the generic reset message; no chat content is sent to it.
+
+## Tests
+- 111 Node tests (9 new: model tiers, cost by model, same-model fit, weekly pace, auto checkpoint + reminder, paste on click, setting respected, worker schedule).
+
+# AI LimitScope v1.4.0 — Calm panel release
+
+## Changed
+- **Panel redesigned into 4 tabs** (Overview · Insights · Tools · Settings) with far less text; same colours and texture.
+- Overview: usage cards, **Next prompt** card, and four compact tiles (Risk, Task, Plan, Runs out). Header shows a single status dot instead of a sentence.
+- **Lighter model is context-aware**: the Overview shortcut appears only when the next prompt is *Risky* / *Won't fit*; while a reply streams both buttons are disabled with "Available when the reply finishes". A manual version lives in Tools.
+- **Telegram card**: icon, status pill and a 3-step setup (Open BotFather → paste token → Find chat → Connect, with an automatic test). Once connected the form collapses to a switch, *Send test* and *Disconnect*.
+- **Computer-off alerts card**: same 3-step style; *Guide* opens the bundled setup guide; when on it lists upcoming alerts with times.
+- Shorter result messages for Save Limit plan, Checkpoint and alerts.
+
+## Tests
+- 102 Node tests (5 new: every panel element exists, tab/page pairing, no email/WhatsApp, lighter-model gating, secrets excluded from export).
+
+# AI LimitScope v1.3.0 — "Will it fit?" release
+
+## Added
+- **Will my next prompt fit?** While you type in ChatGPT, the widget and panel show *Likely fits / Risky / Unlikely to fit*, based on what similar tasks cost **you** before (learned locally from tasks that ran alone and finished; same category first, then same complexity, then all tasks). Needs 3 learned tasks.
+- **Visible plan progress**: counts the checklist / "Step 3 of 7" / [x] items ChatGPT shows in its latest reply ("2/4 steps"). Labelled as reported progress, never verified.
+- **Use a lighter model for my next message**: one click (with confirmation) opens ChatGPT's model menu and picks the lightest option (e.g. Thinking → Instant). Refuses while a reply is streaming; never changes a running reply.
+- **Offline alerts (computer off)**: the extension sends your own free Cloudflare Worker a schedule (limit resets, predicted depletion while a cloud task runs, "went offline during a task"); the worker delivers due alerts to your Telegram bot. Worker code + Turkish setup guide in `offline-worker/`.
+- Setting: show/hide the "Will it fit?" hint.
+
+## Removed
+- Email and WhatsApp channel placeholders.
+
+## Tests
+- 97 Node tests (10 new: task-cost learning, fit verdicts, plan progress, worker auth/delivery).
+- `tests/chatgpt-fixture.html`: fake ChatGPT page exercising the widget hint, plan progress and model switch.
+
+# AI LimitScope v1.2.0 — "Make everything work" release
+
+## Fixed
+- **Analyze current task / Capture current task failing with "No substantial user request…"**
+  - The panel now finds the ChatGPT tab even when the side panel is opened over another tab (e.g. `chrome://extensions`).
+  - If the ChatGPT tab was opened before the extension was installed/reloaded, the reader is injected on demand (`scripting` permission) instead of failing silently.
+  - Conversation capture supports current ChatGPT markup: `article[data-turn]`, screen-reader headings ("You said:", "ChatGPT said:", Turkish "Şunu dedin:"), nested wrappers; sidebar text is never captured.
+  - Clear, specific error messages (no ChatGPT tab / tab not reachable / no conversation open).
+- **Panel showed the wrong version (v1.0.1)** — the version is now read from `manifest.json`.
+- **Quota showed "—" after updating the extension until the ChatGPT tab was refreshed** — open ChatGPT tabs get the reader re-injected on install/update, and the background worker injects automatically when a tab has no reader. Orphaned widgets from the old version are removed.
+- **"Stop streaming" button not recognised** — response detection now matches the current stop button.
+
+## Added
+- **Smart refresh** (previously only planned): ~30 s while a prompt is sent or a reply is streaming, ~1 min while ChatGPT is in use, ~5 min when idle. 403/429 backoff unchanged. The learning history keeps ~1-minute spacing; the widget shows the freshest `live` value.
+- **Send test notification** button with a diagnosis (Chrome permission, Windows notification settings, Focus/DND).
+- New alert thresholds are applied immediately to the latest reading; changing a threshold re-arms the alert.
+- Clicking a notification focuses the ChatGPT tab.
+- **Telegram alerts via your own bot** (free, no server): bot token + "Find my chat ID" + Test. Optional `api.telegram.org` permission is requested only when you enable it. Token is excluded from Export data.
+
+## Changed
+- Minimum Chrome version 120 (needed for 30-second alarms).
+- Email/WhatsApp are labelled "Planned" (they need a sending server).
+- Tests: 87 Node tests (7 new) + `tests/extract-fixture.html` DOM fixtures + `tests/panel-harness.html`.
+
+# AI LimitScope v1.1.1 — Conversation Capture Hotfix
+
+- Improved DOM-only, on-demand message extraction for role-based chat markup and conversation-turn/test-id wrappers.
+- Preserves recent conversation messages and a substantively requested task if present in the DOM; excludes sidebar.
+- If only assistant reply text is accessible, builds a **partial, explicitly unverified** plan/checkpoint rather than claiming to know the original request.
+- More actionable, count-based diagnostics when no meaningful chat text is accessible.
+- No hidden Work API access or external modifications.
+- Account quota polling, mini widget and alert rules unchanged.
+
+This is a compatibility hotfix based on simulated DOM structures; real ChatGPT live account validation is required.

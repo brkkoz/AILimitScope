@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fake ChatGPT Work page (new UI)</title>
+<style>body{font:14px system-ui;background:#000;color:#eee;margin:0;padding:20px 320px 20px 20px}form{display:flex;gap:8px;align-items:center;border:1px solid #444;border-radius:20px;padding:12px;margin-top:20px}#prompt-textarea{flex:1;min-height:30px}form button{background:#333;color:#eee;border:0;border-radius:14px;padding:6px 10px}</style>
+<script>
+// New ChatGPT UI: no model-switcher test id, model shown as a pill in the composer,
+// plain "Stop" button while a Work task runs, and the URL moves from a new chat to /c/<id>.
+window.__storage={alsUsageV04:{readings:[{at:Date.now()-30000,five:97,week:99,source:'authenticated-session'}]},alsReaderV05:{code:'ok',scope:'s'.repeat(64),lastSuccessAt:Date.now()-30000}};
+window.__handlers=[];window.__sent=[];
+window.chrome={runtime:{id:'x',sendMessage:async m=>{window.__sent.push(m);return {};},onMessage:{addListener:f=>window.__handlers.push(f)}},
+  storage:{local:{get:async k=>{const o={};for(const x of(Array.isArray(k)?k:[k]))if(x in window.__storage)o[x]=window.__storage[x];return o;},
+    set:async v=>Object.assign(window.__storage,v)},onChanged:{addListener(){}}}};
+const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=attach.call(this,{...o,mode:'open'});window.__shadow=r;return r;};
+// Test helpers
+window.startWork=()=>{
+  const box=document.getElementById('prompt-textarea');box.textContent='Find the last product photo set and prepare new compositions for the same products';
+  document.querySelector('[data-testid="send-button"]').click();
+  history.pushState({},'', '/c/6a1b2c3d-4e5f-6789-abcd-ef0123456789');
+  box.textContent='';
+  const send=document.querySelector('[data-testid="send-button"]');
+  const stop=document.createElement('button');stop.type='button';stop.setAttribute('aria-label','Stop');stop.textContent='■';send.replaceWith(stop);
+};
+window.finishWork=()=>{const stop=document.querySelector('button[aria-label="Stop"]');const send=document.createElement('button');send.type='button';send.dataset.testid='send-button';send.setAttribute('aria-label','Send prompt');send.textContent='↑';stop.replaceWith(send);};
+</script></head>
+<body>
+<main>
+ <article data-turn="user"><div data-message-author-role="user">Prepare new compositions for the jewelry product photos.</div></article>
+ <form>
+  <div id="prompt-textarea" contenteditable="true" data-placeholder="Work with ChatGPT"></div>
+  <button type="button" id="modelPill" aria-haspopup="menu">GPT-6.2 Sol High</button>
+  <button type="button" aria-label="Dictate button">🎤</button>
+  <button type="button" data-testid="send-button" aria-label="Send prompt">↑</button>
+ </form>
+</main>
+<script src="../engine.js"></script><script src="../intelligence.js"></script><script src="../conversation-extract.js"></script><script src="../content.js"></script>
+</body></html>

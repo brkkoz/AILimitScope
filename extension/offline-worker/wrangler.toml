@@ -1,0 +1,12 @@
+name = "ai-limitscope-offline"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Delivers due alerts every 5 minutes.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Run `npx wrangler kv namespace create SCHEDULE` and paste the id it prints below.
+[[kv_namespaces]]
+binding = "SCHEDULE"
+id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"

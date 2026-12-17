@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AI LimitScope extractor fixture</title>
+<style>body{font:13px system-ui;background:#111;color:#eee;padding:16px}.pass{color:#6d6}.fail{color:#f66}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}iframe{position:absolute;left:-9999px;top:0;width:800px;height:600px}</style>
+</head><body>
+<h1>Conversation extractor — DOM fixtures</h1>
+<p>Open this file in Chrome. Every line must be green. It simulates several ChatGPT markup generations (no network, no ChatGPT account).</p>
+<ol id="out"></ol>
+<script src="../conversation-extract.js"></script>
+<script src="../context-planner.js"></script>
+<script>
+const fixtures={
+ // 2025-style: article[data-turn] with screen-reader headings and role nodes.
+ 'article data-turn + sr-only headings':`
+  <nav><div data-message-author-role="user">Sidebar chat title that must be ignored by the reader</div></nav>
+  <main><div id="thread">
+   <article data-testid="conversation-turn-1" data-turn="user"><h5 class="sr-only">You said:</h5>
+     <div data-message-author-role="user"><div class="whitespace-pre-wrap">Docker imajını ghcr.io/example-org/app:latest ile kontrol et, compose.yaml dosyasını incele ve yeniden deploy etmeden sağlık kontrolü yap.</div></div></article>
+   <article data-testid="conversation-turn-2" data-turn="assistant"><h6 class="sr-only">ChatGPT said:</h6>
+     <div data-message-author-role="assistant"><div class="markdown">compose.yaml dosyasını oluşturdum. Testler başarılı oldu.\nSıradaki adım: çalışan konteyneri incelemek ve sağlık durumunu doğrulamak.</div></div>
+     <button aria-label="Copy">Copy</button></article>
+   <article data-testid="conversation-turn-3" data-turn="user"><h5 class="sr-only">You said:</h5><div data-message-author-role="user"><div>devam et</div></div></article>
+  </div></main>`,
+ // Markup with no role attribute at all: only data-turn and headings.
+ 'data-turn only (no role attribute)':`
+  <main>
+   <article data-turn="user"><h5 class="sr-only">You said:</h5><div class="whitespace-pre-wrap">Create 12 Etsy listings for the new poster collection, but do not publish anything without my approval.</div></article>
+   <article data-turn="assistant"><h6 class="sr-only">ChatGPT said:</h6><div class="markdown">I created 3 draft listings so far. The remaining 9 are pending and I will wait for your approval before publishing.</div></article>
+  </main>`,
+ // Turkish UI headings, turn wrappers without data-turn.
+ 'Turkish sr-only headings only':`
+  <main>
+   <div data-testid="conversation-turn-5"><h5 class="sr-only">Şunu dedin:</h5><div class="whitespace-pre-wrap">Python Flask uygulamamdaki login hatasını düzelt ve unit test ekle, mevcut API'yi bozmadan.</div></div>
+   <div data-testid="conversation-turn-6"><h6 class="sr-only">ChatGPT şunu dedi:</h6><div class="markdown">Hata session anahtarındaydı. Düzeltmeyi uyguladım ve testler geçti diye raporluyorum; lütfen kendi ortamında doğrula.</div></div>
+  </main>`,
+ // Legacy role-only markup (v1.1.0 era).
+ 'legacy role attributes':`
+  <main>
+   <div data-message-author-role="user">Research three competitors for my SaaS and compare their pricing pages in a table.</div>
+   <div data-message-author-role="assistant">Here is the comparison table with three competitors and their pricing tiers.</div>
+  </main>`
+};
+const out=document.getElementById('out');
+function report(name,ok,detail){const li=document.createElement('li');li.className=ok?'pass':'fail';li.textContent=`${ok?'PASS':'FAIL'} — ${name}: ${detail}`;out.append(li);}
+const results={};
+for(const [name,html] of Object.entries(fixtures)){
+  const frame=document.createElement('iframe');document.body.append(frame);
+  frame.contentDocument.open();frame.contentDocument.write(`<style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden}</style>${html}`);frame.contentDocument.close();
+  const r=AILimitScopeConversationExtract.extract(frame.contentDocument,'/c/test');
+  results[name]=r;
+  const plan=AILimitScopeContextPlanner.saveLimitPlan(r,{},Date.now());
+  const users=r.messages.filter(m=>m.role==='user'),assistants=r.messages.filter(m=>m.role==='assistant');
+  const noPrefix=r.messages.every(m=>!/^(you said|chatgpt said|şunu dedin|chatgpt şunu dedi)/i.test(m.text));
+  const noSidebar=r.messages.every(m=>!/Sidebar chat title/.test(m.text));
+  const noDupes=new Set(r.messages.map(m=>m.role+m.text)).size===r.messages.length;
+  report(name,users.length>=1&&assistants.length>=1&&noPrefix&&noSidebar&&noDupes&&plan.ok&&!plan.partialContext,
+    `${users.length} user / ${assistants.length} assistant · plan ${plan.ok?'OK':'FAILED: '+plan.reason} · category ${plan.category||'-'} · goal “${(plan.goal||'').slice(0,70)}”`);
+}
+// Specific expectations.
+const a=results['article data-turn + sr-only headings'];
+report('task goal is the substantive request, not "devam et"',/Docker imajını/.test(AILimitScopeContextPlanner.saveLimitPlan(a,{}).goal),'goal check');
+report('devops category for Turkish Docker request',AILimitScopeContextPlanner.saveLimitPlan(a,{}).category==='devops','category check');
+report('ecommerce category for Etsy',AILimitScopeContextPlanner.saveLimitPlan(results['data-turn only (no role attribute)'],{}).category==='ecommerce','category check');
+report('coding category for Flask fix',AILimitScopeContextPlanner.saveLimitPlan(results['Turkish sr-only headings only'],{}).category==='coding','category check');
+document.title=out.querySelectorAll('.fail').length?'FAIL':'PASS';
+window.__fixtureResult={fails:out.querySelectorAll('.fail').length,passes:out.querySelectorAll('.pass').length};
+</script>
+</body></html>

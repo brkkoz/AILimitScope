@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fake ChatGPT page</title>
+<style>body{font:14px system-ui;background:#212121;color:#eee;margin:0;padding:20px 320px 20px 20px}[role=menu]{position:absolute;top:50px;left:20px;background:#333;padding:6px;border-radius:8px}[role=menuitemradio]{padding:6px 10px;cursor:pointer}#prompt-textarea{border:1px solid #555;border-radius:12px;padding:12px;min-height:40px;margin-top:20px}</style>
+<script>
+// Simulated extension APIs + personal history with 5 completed coding tasks (~6% each).
+const MIN=60000;const start=Date.now()-5*3600000;let t=start,five=60,week=80;const readings=[],events=[];
+readings.push({at:t,five,week,source:'authenticated-session'});
+for(let i=0;i<5;i++){
+  t+=2*MIN;readings.push({at:t,five,week,source:'authenticated-session'});const id=`/c/t${i}:${t}`;
+  events.push({at:t+5000,taskId:id,conversation:`/c/t${i}`,status:'send',complexity:'uncertain',signals:['coding'],scope:'s'.repeat(64)});
+  for(let m=1;m<=4;m++){five-=1.5;week-=.25;readings.push({at:t+m*MIN,five,week,source:'authenticated-session'});}
+  t+=4*MIN;events.push({at:t+5000,taskId:id,conversation:`/c/t${i}`,status:'response-ended',complexity:'uncertain',signals:['coding'],scope:'s'.repeat(64)});
+  t+=MIN;readings.push({at:t,five,week,source:'authenticated-session'});
+}
+// Shift everything so the latest reading is fresh; 5h left = 9%.
+const shift=Date.now()-30000-t;for(const r of readings){r.at+=shift;r.five-=21;}for(const e of events)e.at+=shift;
+window.__storage={alsUsageV04:{readings},alsTaskSignalsV10:events,alsReaderV05:{code:'ok',scope:'s'.repeat(64),lastSuccessAt:Date.now()-30000}};
+window.__handlers=[];
+window.chrome={runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener:f=>window.__handlers.push(f)}},
+  storage:{local:{get:async k=>{const o={};for(const x of(Array.isArray(k)?k:[k]))if(x in window.__storage)o[x]=window.__storage[x];return o;},
+    set:async v=>Object.assign(window.__storage,v)},onChanged:{addListener(){}}}};
+// Open shadow root so the fixture can inspect the widget.
+const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=attach.call(this,{...o,mode:'open'});window.__shadow=r;return r;};
+window.ask=(type)=>new Promise(res=>{for(const h of window.__handlers){const r=h({type},{},res);}});
+</script></head>
+<body>
+<main>
+ <button data-testid="model-switcher-dropdown-button" aria-haspopup="menu" id="ms">ChatGPT 5 Thinking</button>
+ <article data-turn="user"><div data-message-author-role="user">Fix the login bug in my Python Flask code and add unit tests.</div></article>
+ <article data-turn="assistant"><div data-message-author-role="assistant"><div class="markdown">Plan:<br>✅ Reproduce the bug<br>✅ Fix session handling<br>⬜ Add unit tests<br>⬜ Run the full test suite</div></div></article>
+ <form><div id="prompt-textarea" contenteditable="true"></div></form>
+</main>
+<script>
+// Radix-like menu: opens on pointerdown.
+document.getElementById('ms').addEventListener('pointerdown',()=>{
+  if(document.querySelector('[role=menu]'))return;
+  const m=document.createElement('div');m.setAttribute('role','menu');
+  for(const [name,checked] of [['Auto',false],['Instant',false],['Thinking',true],['Pro',false]]){
+    const it=document.createElement('div');it.setAttribute('role','menuitemradio');it.setAttribute('aria-checked',String(checked));it.textContent=name;
+    it.addEventListener('click',()=>{document.getElementById('ms').textContent='ChatGPT 5 '+name;m.remove();});m.append(it);
+  }
+  document.body.append(m);
+});
+</script>
+<script src="../engine.js"></script><script src="../intelligence.js"></script><script src="../conversation-extract.js"></script><script src="../content.js"></script>
+</body></html>

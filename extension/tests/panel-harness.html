@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Panel harness</title>
+<script>
+// Simulated extension APIs for a visual check of panel.html. Not a ChatGPT integration test.
+const at=Date.now();
+window.__storage={
+  alsUsageV04:{readings:[{at:at-120000,five:21,week:6,source:'authenticated-session'},{at:at-60000,five:19,week:5,source:'authenticated-session'}],live:{at:at-5000,five:18,week:4,source:'authenticated-session'}},
+  alsReaderV05:{code:'ok',message:'Usage updated automatically.',scope:'a'.repeat(64),lastSuccessAt:at-5000,lastAttemptAt:at-5000,lastTrigger:'alarm',mode:'active',resetFiveAt:at+3.8*3600000,resetWeekAt:at+5.3*3600000}
+};
+window.__listeners=[];window.__sent=[];
+window.__storage.alsDraftV04={at:Date.now(),band:'uncertain',signals:['coding'],length:60};window.__storage.alsPlanProgressV13={done:2,total:4,source:'checklist',at:Date.now()};
+window.chrome={
+  runtime:{id:'abcdefghijklmnopabcdefghijklmnop',getManifest:()=>({version:'1.7.0',content_scripts:[{js:['engine.js','content.js']}]}),
+    sendMessage:async m=>{window.__sent.push(m);return m.type==='ALS_TEST_NOTIFICATION'?{ok:true,permissionLevel:'granted',telegram:{ok:false,error:'not-configured'}}:{ok:true};},
+    getURL:p=>'chrome-extension://x/'+p,getContexts:async()=>[],
+    onMessage:{addListener(){}}},
+  downloads:{download:async o=>{window.__dl=[...(window.__dl||[]),'download:'+o.filename];return 41;},search:async q=>[{id:q.id,state:'complete',danger:'safe'}],
+    open:async id=>{window.__dl.push('open:'+id);},show:id=>{window.__dl.push('show:'+id);},acceptDanger:async()=>{}},
+  storage:{local:{get:async k=>{if(k===null)return {...window.__storage};const o={};for(const x of(Array.isArray(k)?k:[k]))if(x in window.__storage)o[x]=window.__storage[x];return o;},
+    set:async v=>{Object.assign(window.__storage,v);window.__listeners.forEach(f=>f(Object.fromEntries(Object.keys(v).map(x=>[x,{newValue:v[x]}])),'local'));},
+    remove:async k=>{for(const x of k)delete window.__storage[x];}},onChanged:{addListener:f=>window.__listeners.push(f)}},
+  tabs:{query:async q=>q.active?[{id:9,windowId:1,url:'chrome://extensions/'}]:[{id:5,windowId:1,url:'https://chatgpt.com/c/abc',lastAccessed:at}],
+    sendMessage:async(id,m)=>m.type==='ALS_PING'?{ok:true}:{conversation:'abc',messages:[
+      {role:'user',text:'Docker imajını ghcr.io/example-org/app:latest ile kontrol et, compose.yaml dosyasını incele ve yeniden deploy etmeden sağlık kontrolü yap.'},
+      {role:'assistant',text:'compose.yaml dosyasını oluşturdum. Testler başarılı oldu.\nSıradaki adım: çalışan konteyneri incelemek.'},
+      {role:'user',text:'devam et'}],diagnostic:{userMessages:2,assistantMessages:1,strategy:'role-attribute'}}},
+  scripting:{executeScript:async()=>[]},create:async()=>{},
+  windows:{create:async o=>{window.__miniWindow=o;return {id:3};},update:async()=>{}},
+  permissions:{request:async()=>true,contains:async()=>true}
+};
+</script>
+<link rel="stylesheet" href="../panel.css"></head>
+<body></body>
+<script>
+fetch('../panel.html').then(r=>r.text()).then(html=>{
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  document.body.innerHTML=doc.body.innerHTML.replace(/<script[^>]*><\/script>/g,'');
+  for(const src of ['engine.js','intelligence.js','context-planner.js','panel.js']){
+    const s=document.createElement('script');s.src='../'+src;s.async=false;document.body.append(s);
+  }
+});
+</script></html>

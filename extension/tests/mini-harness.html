@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mini harness</title>
+<script>
+// Simulated storage for a visual check of mini.html (not a ChatGPT integration test).
+const at=Date.now(),H=3600000,readings=[];let week=70;
+for(let h=30;h>=0;h-=0.25){readings.push({at:at-h*H,five:Math.max(23,80-(30-h)*2),week,source:'authenticated-session'});week-=0.25;}
+window.__storage={
+  alsUsageV04:{readings,live:{at:at-20000,five:23,week:Math.round(week*10)/10,source:'authenticated-session'}},
+  alsReaderV05:{code:'ok',scope:'a'.repeat(64),lastSuccessAt:at-20000,resetFiveAt:at+2.4*H,resetWeekAt:at+3.2*24*H},
+  alsActivityV04:{at:at-10000,status:'responding'},alsTaskSignalsV10:[],alsSettingsV04:{}
+};
+window.__listeners=[];
+window.chrome={storage:{local:{get:async k=>{const o={};for(const x of(Array.isArray(k)?k:[k]))if(x in window.__storage)o[x]=window.__storage[x];return o;},
+  set:async v=>{Object.assign(window.__storage,v);window.__listeners.forEach(f=>f(Object.fromEntries(Object.keys(v).map(x=>[x,{newValue:v[x]}])),'local'));}},
+  onChanged:{addListener:f=>window.__listeners.push(f)}}};
+</script>
+<link rel="stylesheet" href="../mini.css"></head>
+<body></body>
+<script>
+fetch('../mini.html').then(r=>r.text()).then(html=>{
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  document.body.innerHTML=doc.body.innerHTML.replace(/<script[^>]*><\/script>/g,'');
+  for(const src of ['engine.js','intelligence.js','mini.js']){const s=document.createElement('script');s.src='../'+src;s.async=false;document.body.append(s);}
+});
+</script></html>
