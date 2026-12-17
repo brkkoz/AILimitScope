@@ -12,6 +12,7 @@ python3 "$ROOT/safari/safari_manifest.py" "$SRC/manifest.json"
 xcrun safari-web-extension-converter "$SRC" --project-location "$OUT/project" \
   --app-name "AI LimitScope" --bundle-identifier com.ailimitscope.safari \
   --macos-only --copy-resources --no-open --no-prompt --force
+python3 "$ROOT/safari/fix_bundle_ids.py" "$OUT/project" com.ailimitscope.safari
 PROJ="$(find "$OUT/project" -maxdepth 3 -name '*.xcodeproj' | head -1)"
 SCHEME="$(xcodebuild -list -json -project "$PROJ" | python3 -c 'import json,sys;print(json.load(sys.stdin)["project"]["schemes"][0])')"
 xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -derivedDataPath "$OUT/dd" \
