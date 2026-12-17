@@ -160,3 +160,15 @@ footer{text-align:center;font-size:10px;color:#7d8ca0;margin:16px 0 6px}
 #dockId{user-select:all;word-break:break-all}
 .dock-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}.dock-row strong{display:block;font-size:12px}.dock-row small{display:block;font-size:10px;color:var(--muted)}
 a.dock-download{display:block;text-align:center;text-decoration:none;border-radius:10px;padding:9px;font-size:11.5px;font-weight:700;background:var(--violet);color:#fff;margin-top:2px}a.dock-download:hover{background:#9783eb}a.dock-download[hidden]{display:none}
+
+/* v1.7.1 SmartScreen guide */
+.ss-guide{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:9px;background:#101725}
+.ss-lead,.ss-steps{font-size:10.5px;color:var(--soft);margin:0 0 7px}.ss-steps{margin:7px 0 0}.ss-steps b{color:#fff}
+.ss-mock{background:#0063b1;border-radius:6px;padding:9px 10px 8px;color:#fff;position:relative}
+.ss-title{font-size:12.5px;font-weight:300;margin-bottom:6px}
+.ss-line{height:4px;border-radius:2px;background:rgba(255,255,255,.35);margin:3px 0;width:92%}.ss-line.short{width:60%}
+.ss-more{font-size:10.5px;margin:6px 0 8px;display:flex;align-items:center;gap:5px}.ss-more u{outline:2px solid #ffd54a;outline-offset:2px;border-radius:2px}
+.ss-buttons{display:flex;justify-content:flex-end;gap:6px;font-size:10px}
+.ss-run{display:flex;align-items:center;gap:5px}.ss-run b{background:#fff;color:#0063b1;padding:3px 8px;border-radius:2px;outline:2px solid #ffd54a;outline-offset:2px}
+.ss-dont{padding:3px 8px;border:1px solid rgba(255,255,255,.6);opacity:.55;text-decoration:line-through}
+.ss-n{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#ffd54a;color:#10203a;font-size:9.5px;font-weight:800}

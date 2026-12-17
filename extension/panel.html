@@ -143,6 +143,16 @@
    <div class="dock-block" id="dockBlock" hidden>
     <div class="dock-row"><div class="grow"><strong>Badge on the ChatGPT app</strong><small id="dockSub">Windows · sits on the app window and follows it</small></div><span class="pill neutral" id="dockPill">Off</span></div>
     <button id="dockDownload" class="primary full" type="button" hidden>Install Windows helper</button>
+    <div class="ss-guide" id="dockGuide" hidden aria-label="What to do when Windows shows a warning">
+     <p class="ss-lead" id="ssLead">Windows will show a blue warning once. It's expected — the helper isn't code-signed yet.</p>
+     <div class="ss-mock" aria-hidden="true">
+      <div class="ss-title" id="ssTitle">Windows protected your PC</div>
+      <div class="ss-line"></div><div class="ss-line short"></div>
+      <div class="ss-more"><span class="ss-n">1</span><u id="ssMore">More info</u></div>
+      <div class="ss-buttons"><span class="ss-run"><span class="ss-n">2</span><b id="ssRun">Run anyway</b></span><span class="ss-dont" id="ssDont">Don't run</span></div>
+     </div>
+     <p class="ss-steps" id="ssSteps">Click <b>More info</b>, then <b>Run anyway</b>. Don't press “Don't run”.</p>
+    </div>
     <button id="dockShowBtn" class="subtle full" type="button" hidden>Show the badge again</button>
     <p class="hint" id="dockStatus" role="status"></p>
    </div>

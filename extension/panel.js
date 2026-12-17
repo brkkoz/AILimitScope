@@ -432,6 +432,16 @@
  let dockInstalling='';
  const olderThan=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0);}return false;};
  // Follows Desktop mode. Once the helper is installed the extension finds it by itself.
+ // The SmartScreen guide uses the wording of the user's Windows language where we know it.
+ const SS_TEXT={
+   tr:{lead:'Windows bir kez mavi bir uyarı gösterecek. Bu normal — yardımcı program henüz imzalı değil.',title:'Windows kişisel bilgisayarınızı korudu',more:'Ek bilgi',run:'Yine de çalıştır',dont:'Çalıştırma',steps:'Önce <b>Ek bilgi</b>, sonra <b>Yine de çalıştır</b>. “Çalıştırma”ya basmayın.'},
+   en:{lead:'Windows will show a blue warning once. It’s expected — the helper isn’t code-signed yet.',title:'Windows protected your PC',more:'More info',run:'Run anyway',dont:'Don’t run',steps:'Click <b>More info</b>, then <b>Run anyway</b>. Don’t press “Don’t run”.'}};
+ function localizeGuide(){
+   const t=SS_TEXT[/^tr/i.test(navigator.language||'')?'tr':'en'];
+   $('ssLead').textContent=t.lead;$('ssTitle').textContent=t.title;$('ssMore').textContent=t.more;
+   $('ssRun').textContent=t.run;$('ssDont').textContent=t.dont;$('ssSteps').innerHTML=t.steps;
+ }
+ localizeGuide();
  function renderDock(){
    const st=model.dock||{},win=/Windows/i.test(navigator.userAgent||'');
    const desk=model.settings.desktopMode===true,hidden=model.settings.dockBadge===false;
@@ -443,6 +453,8 @@
    if(st.state==='connected'&&!outdated)dockInstalling='';
    $('dockDownload').hidden=hidden||(st.state==='connected'&&!outdated)||!!dockInstalling;
    $('dockDownload').textContent=outdated?'Update helper':'Install Windows helper';
+   // Show the guide before the click (so nobody presses “Don't run”) and while installing.
+   $('dockGuide').hidden=!dockInstalling&&$('dockDownload').hidden;
    $('dockShowBtn').hidden=!hidden;
    let pill='Starting',tone='warning',text='Connecting to the helper…';
    if(hidden){pill='Hidden';tone='neutral';text='You hid the badge from its menu.';}
@@ -475,7 +487,7 @@
    dockInstalling='Installing…';renderDock();
    try{
      const how=await installHelper();
-     dockInstalling=how==='opened'?'If Windows asks, choose “More info → Run anyway”. The badge appears in a few seconds.':'Double-click the highlighted file to finish.';
+     dockInstalling=how==='opened'?'Now follow the picture below. The badge appears a few seconds after “Run anyway”.':'Double-click the highlighted file, then follow the picture below.';
    }catch(error){dockInstalling='';$('dockStatus').textContent='Couldn’t start the installer. Please try again.';console.warn(error);return;}
    renderDock();
    // Look for the freshly installed helper a few times instead of waiting for the next check.

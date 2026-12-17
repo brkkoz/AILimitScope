@@ -1,3 +1,8 @@
+# AI LimitScope v1.7.1
+
+## Added
+- **Picture guide for the Windows warning.** Next to "Install Windows helper" the panel shows a small copy of the blue "Windows protected your PC" window with **1 More info → 2 Run anyway** highlighted and "Don't run" crossed out, in the user's Windows language (Turkish and English wording), so users don't cancel the install by mistake.
+
 # AI LimitScope v1.7.0 — Badge on the ChatGPT desktop app (Windows)
 
 ## Added

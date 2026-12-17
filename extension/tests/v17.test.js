@@ -143,11 +143,11 @@ test('clicking the badge opens the full panel in a small window next to it',asyn
 
 test('static: manifest, panel and Windows helper agree',()=>{
   const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
-  assert.equal(m.version,'1.7.0');assert.ok(m.permissions.includes('nativeMessaging'));
+  assert.match(m.version,/^1\.7\./);assert.ok(m.permissions.includes('nativeMessaging'));
   assert.ok(m.permissions.includes('downloads')&&m.permissions.includes('downloads.open'),'one-click helper install');
   const html=fs.readFileSync(path.join(root,'panel.html'),'utf8');
   const cs=fs.readFileSync(path.join(helper,'src','LimitScopeDock.cs'),'utf8');
-  for(const id of ['dockBlock','dockPill','dockDownload','dockShowBtn','dockStatus','dockSub'])assert.match(html,new RegExp(`id="${id}"`),id);
+  for(const id of ['dockBlock','dockPill','dockDownload','dockShowBtn','dockStatus','dockSub','dockGuide','ssMore','ssRun'])assert.match(html,new RegExp(`id="${id}"`),id);
   for(const gone of ['dockToggle','dockId','dockCopyBtn','dockRetryBtn'])assert.doesNotMatch(html,new RegExp(`id="${gone}"`),`no manual step: ${gone}`);
   assert.match(html,/<button id="dockDownload"/);
   assert.match(fs.readFileSync(path.join(root,'panel.js'),'utf8'),/getURL\('helper\/AI-LimitScope-Windows-Helper\.exe'\)/);
