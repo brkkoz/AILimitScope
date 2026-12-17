@@ -172,3 +172,13 @@ a.dock-download{display:block;text-align:center;text-decoration:none;border-radi
 .ss-run{display:flex;align-items:center;gap:5px}.ss-run b{background:#fff;color:#0063b1;padding:3px 8px;border-radius:2px;outline:2px solid #ffd54a;outline-offset:2px}
 .ss-dont{padding:3px 8px;border:1px solid rgba(255,255,255,.6);opacity:.55;text-decoration:line-through}
 .ss-n{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#ffd54a;color:#10203a;font-size:9.5px;font-weight:800}
+/* macOS variant of the guide: a light system alert */
+.ss-guide.mac .ss-mock{background:#ececec;color:#1d1d1f;border-radius:10px;text-align:center}
+.ss-guide.mac .ss-title{font-weight:600;font-size:11.5px}
+.ss-guide.mac .ss-line{background:rgba(0,0,0,.15);margin-left:auto;margin-right:auto}
+.ss-guide.mac .ss-buttons{justify-content:center}
+.ss-guide.mac .ss-run b{background:#0a84ff;color:#fff;border-radius:5px}
+.ss-guide.mac .ss-dont{border-color:rgba(0,0,0,.25);border-radius:5px;text-decoration:none;opacity:.7}
+.ss-more[hidden]{display:none}
+/* Safari has no side panel: the panel opens as a toolbar popup there */
+html.popup body{width:390px;max-height:600px;overflow-y:auto}

@@ -56,7 +56,8 @@ let pending=null;
 function configuration(){
   if(configurationPromise) return configurationPromise;
   configurationPromise=(async()=>{
-    await chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true});
+    // Safari has no side panel; there the toolbar button opens panel.html as a popup instead.
+    await chrome.sidePanel?.setPanelBehavior?.({openPanelOnActionClick:true});
     const alarm=await chrome.alarms.get(ALARM);
     if(!alarm||alarm.periodInMinutes!==ALARM_PERIOD_MINUTES)
       await chrome.alarms.create(ALARM,{periodInMinutes:ALARM_PERIOD_MINUTES});
@@ -555,9 +556,12 @@ chrome.runtime.onInstalled.addListener(details=>configuration().then(async()=>{
 // ---- v1.7: badge docked on the ChatGPT desktop app (Windows helper, Native Messaging) ----
 // The helper only receives the numbers shown on the badge; it never sees chat content.
 const DOCK_HOST='com.ailimitscope.dock', DOCK_STATUS='alsDockStatusV17', DOCK_RETRY=25000;
-const IS_WINDOWS=/Windows/i.test(globalThis.navigator?.userAgent??'Windows');
-// One switch: Desktop mode. On Windows it also shows the badge, unless the badge was hidden from its own menu.
-const dockWanted=s=>IS_WINDOWS&&s?.desktopMode===true&&s?.dockBadge!==false;
+const UA=globalThis.navigator?.userAgent??'Windows';
+const IS_SAFARI=/Safari\//.test(UA)&&!/Chrome\/|Chromium\/|Edg\//.test(UA);
+// The badge helper exists for Windows and for Chromium browsers on macOS (not Safari).
+const HELPER_OS=/Windows/i.test(UA)?'windows':(/Macintosh|Mac OS X/i.test(UA)&&!IS_SAFARI)?'mac':null;
+// One switch: Desktop mode. It also shows the badge, unless the badge was hidden from its own menu.
+const dockWanted=s=>!!HELPER_OS&&s?.desktopMode===true&&s?.dockBadge!==false;
 let dockPort=null, dockLastTry=0, dockLastPayload='';
 async function setDockStatus(patch){
   const cur=(await chrome.storage.local.get(DOCK_STATUS))[DOCK_STATUS]||{};
@@ -693,7 +697,9 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     return;
   }
   if (fromChat && message?.type==='ALS_OPEN_PANEL'){
-    chrome.sidePanel.open({tabId:sender.tab.id}).catch(console.warn);return;
+    if(chrome.sidePanel?.open)chrome.sidePanel.open({tabId:sender.tab.id}).catch(console.warn);
+    else openPanelWindow().catch(console.warn);
+    return;
   }
   if (fromChat && (message?.type==='ALS_READER_READY'||message?.type==='ALS_READER_HEARTBEAT')){
     // The content script heartbeat is a backup trigger; normal cooldown and

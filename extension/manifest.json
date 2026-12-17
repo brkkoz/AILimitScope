@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI LimitScope — AI Usage Tracker & Risk Monitor",
   "short_name": "AI LimitScope",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Experimental local AI usage monitoring, cautiously calibrated risk, contextual task-specific plans and evidence-labelled checkpoints. Uses undocumented ChatGPT endpoints; not affiliated with OpenAI.",
   "minimum_chrome_version": "120",
   "permissions": [

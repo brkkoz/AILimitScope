@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Panel harness</title>
 <script>
+// ?ua=mac or ?ua=safari pretends to be that browser
+{const u=new URLSearchParams(location.search).get('ua');const M={mac:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',safari:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15'};if(M[u])Object.defineProperty(navigator,'userAgent',{get:()=>M[u]});}
 // Simulated extension APIs for a visual check of panel.html. Not a ChatGPT integration test.
 const at=Date.now();
 window.__storage={
@@ -10,7 +12,7 @@ window.__storage={
 window.__listeners=[];window.__sent=[];
 window.__storage.alsDraftV04={at:Date.now(),band:'uncertain',signals:['coding'],length:60};window.__storage.alsPlanProgressV13={done:2,total:4,source:'checklist',at:Date.now()};
 window.chrome={
-  runtime:{id:'abcdefghijklmnopabcdefghijklmnop',getManifest:()=>({version:'1.7.1',content_scripts:[{js:['engine.js','content.js']}]}),
+  runtime:{id:'abcdefghijklmnopabcdefghijklmnop',getManifest:()=>({version:'1.8.0',content_scripts:[{js:['engine.js','content.js']}]}),
     sendMessage:async m=>{window.__sent.push(m);return m.type==='ALS_TEST_NOTIFICATION'?{ok:true,permissionLevel:'granted',telegram:{ok:false,error:'not-configured'}}:{ok:true};},
     getURL:p=>'chrome-extension://x/'+p,getContexts:async()=>[],
     onMessage:{addListener(){}}},

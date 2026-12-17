@@ -1,5 +1,6 @@
 (() => {
  'use strict';
+ if(!chrome.sidePanel)document.documentElement.classList.add('popup'); // Safari: toolbar popup
  const E=globalThis.AILimitScopeEngine,I=globalThis.AILimitScopeIntelligence,C=globalThis.AILimitScopeContextPlanner,$=id=>document.getElementById(id);
  const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17'];
  let checkpointIdToEdit=null;
@@ -429,21 +430,32 @@
  $('desktopModeToggle').addEventListener('change',saveSettings);
  // ---- Badge on the ChatGPT app (v1.7, Windows helper) ----
  const HELPER_VERSION='1.2.0';
+ const UA=navigator.userAgent||'';
+ const IS_SAFARI=/Safari\//.test(UA)&&!/Chrome\/|Chromium\/|Edg\//.test(UA);
+ const HELPER_OS=/Windows/i.test(UA)?'windows':(/Macintosh|Mac OS X/i.test(UA)&&!IS_SAFARI)?'mac':null;
+ // The Mac helper is built by GitHub Actions and published with each release.
+ const MAC_HELPER_URL='https://github.com/brkkoz/AILimitScope/releases/latest/download/AI-LimitScope-Mac-Helper.zip';
  let dockInstalling='';
  const olderThan=(a,b)=>{const x=String(a||'0').split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0);}return false;};
  // Follows Desktop mode. Once the helper is installed the extension finds it by itself.
  // The SmartScreen guide uses the wording of the user's Windows language where we know it.
+ const MAC_TEXT={
+   tr:{lead:'macOS, internetten indirilen uygulamayı açmadan önce bir kez sorar. Bu normal.',title:'“AI LimitScope Helper” internetten indirilmiş bir uygulama. Açmak istediğinizden emin misiniz?',run:'Aç',dont:'Vazgeç',steps:'İndirilenler klasöründe <b>AI LimitScope Helper</b>’a çift tıklayın, sonra <b>Aç</b>’a basın. Mac “açılamıyor” derse: <b>Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç</b>.'},
+   en:{lead:'macOS asks once before opening an app downloaded from the internet. That’s expected.',title:'“AI LimitScope Helper” is an app downloaded from the Internet. Are you sure you want to open it?',run:'Open',dont:'Cancel',steps:'In Downloads, double-click <b>AI LimitScope Helper</b>, then click <b>Open</b>. If macOS says it can’t be opened: <b>System Settings → Privacy &amp; Security → Open Anyway</b>.'}};
  const SS_TEXT={
    tr:{lead:'Windows bir kez mavi bir uyarı gösterecek. Bu normal — yardımcı program henüz imzalı değil.',title:'Windows kişisel bilgisayarınızı korudu',more:'Ek bilgi',run:'Yine de çalıştır',dont:'Çalıştırma',steps:'Önce <b>Ek bilgi</b>, sonra <b>Yine de çalıştır</b>. “Çalıştırma”ya basmayın.'},
    en:{lead:'Windows will show a blue warning once. It’s expected — the helper isn’t code-signed yet.',title:'Windows protected your PC',more:'More info',run:'Run anyway',dont:'Don’t run',steps:'Click <b>More info</b>, then <b>Run anyway</b>. Don’t press “Don’t run”.'}};
  function localizeGuide(){
-   const t=SS_TEXT[/^tr/i.test(navigator.language||'')?'tr':'en'];
-   $('ssLead').textContent=t.lead;$('ssTitle').textContent=t.title;$('ssMore').textContent=t.more;
+   const lang=/^tr/i.test(navigator.language||'')?'tr':'en',mac=HELPER_OS==='mac',t=(mac?MAC_TEXT:SS_TEXT)[lang];
+   $('dockGuide').classList.toggle('mac',mac);$('ssMore').parentElement.hidden=mac;
+   $('ssRun').previousElementSibling.textContent=mac?'1':'2';
+   $('dockSub').textContent=(mac?'Mac':'Windows')+' · sits on the app window and follows it';
+   $('ssLead').textContent=t.lead;$('ssTitle').textContent=t.title;$('ssMore').textContent=t.more||'';
    $('ssRun').textContent=t.run;$('ssDont').textContent=t.dont;$('ssSteps').innerHTML=t.steps;
  }
  localizeGuide();
  function renderDock(){
-   const st=model.dock||{},win=/Windows/i.test(navigator.userAgent||'');
+   const st=model.dock||{},win=!!HELPER_OS;
    const desk=model.settings.desktopMode===true,hidden=model.settings.dockBadge===false;
    $('dockBlock').hidden=!desk||!win;
    if(!desk||!win)return;
@@ -452,7 +464,7 @@
    const outdated=st.state==='connected'&&olderThan(st.version,HELPER_VERSION);
    if(st.state==='connected'&&!outdated)dockInstalling='';
    $('dockDownload').hidden=hidden||(st.state==='connected'&&!outdated)||!!dockInstalling;
-   $('dockDownload').textContent=outdated?'Update helper':'Install Windows helper';
+   $('dockDownload').textContent=outdated?'Update helper':HELPER_OS==='mac'?'Install Mac helper':'Install Windows helper';
    // Show the guide before the click (so nobody presses “Don't run”) and while installing.
    $('dockGuide').hidden=!dockInstalling&&$('dockDownload').hidden;
    $('dockShowBtn').hidden=!hidden;
@@ -476,18 +488,21 @@
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  async function installHelper(){
    const done=async id=>{for(let i=0;i<80;i++){const [it]=await chrome.downloads.search({id});if(it&&it.state!=='in_progress')return it;await sleep(125);}return null;};
-   const id=await chrome.downloads.download({url:chrome.runtime.getURL('helper/AI-LimitScope-Windows-Helper.exe'),filename:'AI-LimitScope-Windows-Helper.exe',conflictAction:'overwrite',saveAs:false});
+   const mac=HELPER_OS==='mac';
+   const id=await chrome.downloads.download(mac?{url:MAC_HELPER_URL,filename:'AI-LimitScope-Mac-Helper.zip',conflictAction:'overwrite',saveAs:false}
+     :{url:chrome.runtime.getURL('helper/AI-LimitScope-Windows-Helper.exe'),filename:'AI-LimitScope-Windows-Helper.exe',conflictAction:'overwrite',saveAs:false});
    let item=await done(id);
    if(!item||item.state!=='complete')throw new Error(item?.error||'download failed');
    if(item.danger&&!['safe','accepted'].includes(item.danger)){await chrome.downloads.acceptDanger(id);item=await done(id);}
-   try{await chrome.downloads.open(id);return 'opened';}
+   // On a Mac opening the zip unpacks the app next to it; Finder is then shown so it can be double-clicked.
+   try{await chrome.downloads.open(id);if(mac)setTimeout(()=>chrome.downloads.show(id),1200);return mac?'unpacked':'opened';}
    catch(_){chrome.downloads.show(id);return 'shown';}
  }
  $('dockDownload').addEventListener('click',async()=>{
    dockInstalling='Installing…';renderDock();
    try{
      const how=await installHelper();
-     dockInstalling=how==='opened'?'Now follow the picture below. The badge appears a few seconds after “Run anyway”.':'Double-click the highlighted file, then follow the picture below.';
+     dockInstalling=how==='opened'?'Now follow the picture below. The badge appears a few seconds after “Run anyway”.':how==='unpacked'?'Finder opens your Downloads: double-click “AI LimitScope Helper”, then follow the picture below.':'Double-click the highlighted file, then follow the picture below.';
    }catch(error){dockInstalling='';$('dockStatus').textContent='Couldn’t start the installer. Please try again.';console.warn(error);return;}
    renderDock();
    // Look for the freshly installed helper a few times instead of waiting for the next check.

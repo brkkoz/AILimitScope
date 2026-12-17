@@ -1,3 +1,11 @@
+# AI LimitScope v1.8.0
+
+## Added
+- **Mac badge.** Chrome, Edge or Brave on a Mac now offer "Install Mac helper": a small app that shows the same badge on top of the ChatGPT Mac app, follows its window, opens the panel on click and adds a menu-bar item. It installs itself on first open (no admin), finds the extension automatically, and needs no Accessibility or Screen Recording permission. It has no network access.
+- **Picture guide for macOS** ("Open" / Privacy & Security → "Open Anyway"), shown like the Windows one.
+- **Safari test build.** The extension works without a side panel: in Safari the toolbar button opens the panel as a popup. `safari/build-safari.sh` converts it into a Safari app with Apple's converter.
+- **Automatic builds.** GitHub Actions builds the Mac helper, the Safari app and the Windows helper; tagging `v*` publishes them as a release. With Developer ID secrets set, the Mac helper is signed and notarized.
+
 # AI LimitScope v1.7.1
 
 ## Added

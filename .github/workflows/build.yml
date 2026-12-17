@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extension tests
+        working-directory: extension
+        run: node --test tests/*.test.js
+
+  mac-helper:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import Developer ID certificate (skipped when the secrets are not set)
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MAC_CERT_P12" ]; then echo "No certificate: ad-hoc signed test build."; exit 0; fi
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p ci "$RUNNER_TEMP/build.keychain"
+          security set-keychain-settings -lut 3600 "$RUNNER_TEMP/build.keychain"
+          security unlock-keychain -p ci "$RUNNER_TEMP/build.keychain"
+          security list-keychains -d user -s "$RUNNER_TEMP/build.keychain" $(security list-keychains -d user | tr -d '"')
+          security import "$RUNNER_TEMP/cert.p12" -k "$RUNNER_TEMP/build.keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$RUNNER_TEMP/build.keychain"
+          ID="$(security find-identity -v -p codesigning "$RUNNER_TEMP/build.keychain" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"/\1/')"
+          echo "MAC_SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+      - name: Build
+        run: bash mac-helper/build.sh
+      - name: Notarize (skipped without Apple ID secrets)
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "${MAC_SIGN_IDENTITY:-}" ] || [ -z "$APPLE_ID" ]; then echo "Not notarized (test build)."; exit 0; fi
+          xcrun notarytool submit build/AI-LimitScope-Mac-Helper.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "build/mac/AI LimitScope Helper.app"
+          rm build/AI-LimitScope-Mac-Helper.zip
+          ditto -c -k --keepParent "build/mac/AI LimitScope Helper.app" build/AI-LimitScope-Mac-Helper.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-helper
+          path: build/AI-LimitScope-Mac-Helper.zip
+
+  safari:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert and build the Safari app
+        run: bash safari/build-safari.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari
+          path: build/AI-LimitScope-Safari.zip
+
+  windows-helper:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: |
+          call windows-helper\build.cmd
+          copy windows-helper\LimitScopeDock.exe AI-LimitScope-Windows-Helper.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-helper
+          path: AI-LimitScope-Windows-Helper.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, mac-helper, safari, windows-helper]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Extension zip
+        run: cd extension && zip -qr "../dist/AI-LimitScope-${GITHUB_REF_NAME}.zip" . -x 'tests/*'
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "AI LimitScope $GITHUB_REF_NAME" \
+            --notes "Extension, Windows helper, Mac helper and Safari test build. See extension/CHANGELOG.md."

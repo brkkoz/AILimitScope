@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const root=path.join(__dirname,'..');
 const helper=[path.join(root,'..','windows-helper'),path.join(root,'..','AI-LimitScope-Windows-Helper')].find(p=>fs.existsSync(p));
 
-function harness({settings={},usage=null,reader=null}={}){
+function harness({settings={},usage=null,reader=null,ua=null,noSidePanel=false}={}){
   const state={alsSettingsV04:settings};if(usage)state.alsUsageV04=usage;if(reader)state.alsReaderV05=reader;
   const events={},changeListeners=[],ports=[],connects=[],windows=[];
   const storage={get:async keys=>{const out={};for(const k of Array.isArray(keys)?keys:[keys])if(Object.hasOwn(state,k))out[k]=structuredClone(state[k]);return out;},
@@ -27,8 +27,9 @@ function harness({settings={},usage=null,reader=null}={}){
     windows:{update:async()=>{},create:async o=>{windows.push(o);return {id:9};}},scripting:{executeScript:async()=>{throw new Error('no');}},
     storage:{local:storage,onChanged:{addListener:f=>changeListeners.push(f)}},
     notifications:{create:async()=>'',clear:async()=>true,onClicked:{addListener:()=>{}}}};
+  if(noSidePanel)delete chrome.sidePanel;
   const ctx=vm.createContext({chrome,console,Date,Promise,setTimeout,clearTimeout,structuredClone,fetch:async()=>({ok:false,json:async()=>({})})});
-  ctx.globalThis=ctx;ctx.importScripts=(...f)=>{for(const x of f)vm.runInContext(fs.readFileSync(path.join(root,x),'utf8'),ctx,{filename:x});};
+  ctx.globalThis=ctx;if(ua)ctx.navigator={userAgent:ua};ctx.importScripts=(...f)=>{for(const x of f)vm.runInContext(fs.readFileSync(path.join(root,x),'utf8'),ctx,{filename:x});};
   vm.runInContext(fs.readFileSync(path.join(root,'background.js'),'utf8'),ctx,{filename:'background.js'});
   return {state,events,ports,connects,storage,windows};
 }
@@ -143,7 +144,7 @@ test('clicking the badge opens the full panel in a small window next to it',asyn
 
 test('static: manifest, panel and Windows helper agree',()=>{
   const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
-  assert.match(m.version,/^1\.7\./);assert.ok(m.permissions.includes('nativeMessaging'));
+  assert.match(m.version,/^1\.[78]\./);assert.ok(m.permissions.includes('nativeMessaging'));
   assert.ok(m.permissions.includes('downloads')&&m.permissions.includes('downloads.open'),'one-click helper install');
   const html=fs.readFileSync(path.join(root,'panel.html'),'utf8');
   const cs=fs.readFileSync(path.join(helper,'src','LimitScopeDock.cs'),'utf8');
@@ -163,4 +164,52 @@ test('static: manifest, panel and Windows helper agree',()=>{
   assert.equal(starts.length,1);assert.match(starts[0],/"cmd\.exe", "\/c ping -n 3 127\.0\.0\.1 >nul & rmdir/,'only the self-cleanup on uninstall');
   assert.match(cs,/AllowSetForegroundWindow\(-1\)/,'a badge click may bring the panel window to the front');
   assert.match(cs,/WINEVENT_OUTOFCONTEXT/,'window events are received out of context');
+});
+
+const MAC_CHROME='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+const MAC_SAFARI='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15';
+const LINUX='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+const macHelper=path.join(root,'..','mac-helper');
+
+test('Chrome on a Mac starts the Mac helper the same way',async()=>{
+  const h=harness({settings:{desktopMode:true},usage,reader,ua:MAC_CHROME});
+  await settle();
+  assert.deepEqual([...h.connects],['com.ailimitscope.dock']);
+  h.ports[0].hostSays({type:'hello',version:'1.2.0'});await settle();
+  assert.equal(h.state.alsDockStatusV17.state,'connected');
+  assert.equal(h.ports[0].sent[0].type,'state');
+});
+
+test('Safari and Linux never try to start a helper',async()=>{
+  for(const ua of [MAC_SAFARI,LINUX]){
+    const h=harness({settings:{desktopMode:true},usage,reader,ua});
+    await settle();h.events.alarm({name:'als-session-poll'});await settle();
+    assert.equal(h.connects.length,0,ua);
+  }
+});
+
+test('without a side panel (Safari) the panel opens as a window instead',async()=>{
+  const h=harness({settings:{},ua:MAC_SAFARI,noSidePanel:true});
+  await settle();
+  h.events.message({type:'ALS_OPEN_PANEL'},{id:'ext',tab:{id:3,url:'https://chatgpt.com/c/1'},url:'https://chatgpt.com/c/1'},()=>{});await settle();
+  assert.equal(h.windows.length,1);assert.equal(h.windows[0].url,'panel.html?window=1');
+});
+
+test('static: Mac helper, Safari build and workflow agree with the extension',{skip:!fs.existsSync(macHelper)},()=>{
+  const sw=fs.readFileSync(path.join(macHelper,'main.swift'),'utf8');
+  const plist=fs.readFileSync(path.join(macHelper,'Info.plist'),'utf8');
+  const pj=fs.readFileSync(path.join(root,'panel.js'),'utf8');
+  const v=pj.match(/HELPER_VERSION='([\d.]+)'/)[1];
+  assert.match(sw,new RegExp(`helperVersion = "${v.replace(/\./g,'\\.')}"`),'Swift helper version');
+  assert.match(plist,new RegExp(`<key>CFBundleShortVersionString</key><string>${v.replace(/\./g,'\\.')}</string>`),'Info.plist version');
+  assert.match(sw,/hostName = "com\.ailimitscope\.dock"/);
+  assert.match(sw,/NativeMessagingHosts/);assert.match(sw,/chrome-extension:\/\//);
+  assert.match(sw,/CGWindowListCopyWindowInfo/,'follows the window from the public window list');
+  assert.doesNotMatch(sw,/URLSession|NSURLConnection|CFSocket|Network\.framework|import Network|AXUIElement|CGEventTap|CGWindowListCreateImage|SCStream/,'no network, no accessibility, no screen capture');
+  assert.match(sw,/"open-panel"/);assert.match(sw,/"hello"/);assert.match(sw,/"disable"/);
+  assert.match(pj,/releases\/latest\/download\/AI-LimitScope-Mac-Helper\.zip/);
+  const wf=fs.readFileSync(path.join(root,'..','.github','workflows','build.yml'),'utf8');
+  assert.match(wf,/AI-LimitScope-Mac-Helper\.zip/);assert.match(wf,/AI-LimitScope-Safari\.zip/);assert.match(wf,/macos-latest/);
+  const sm=fs.readFileSync(path.join(root,'..','safari','safari_manifest.py'),'utf8');
+  assert.match(sm,/default_popup/);assert.match(sm,/sidePanel/);
 });

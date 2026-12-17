@@ -38,3 +38,15 @@ Building the Windows helper: `windows-helper\build.cmd` (uses the C# compiler in
 Everything stays on the device. Chat text is read only when you ask for it (or, if enabled, once when a
 limit runs out to save a checkpoint). The Telegram token and offline secret are never exported. The
 Windows helper receives only the numbers it displays and has no network access.
+
+## Mac and Safari
+
+| | Windows | Mac (Chrome / Edge / Brave) | Safari |
+|---|---|---|---|
+| Extension (limits, panel, alerts) | ✓ | ✓ | test build (panel opens as a popup) |
+| Badge on the ChatGPT desktop app | ✓ `windows-helper/` | ✓ `mac-helper/` | — |
+
+- `mac-helper/`: Swift app that installs itself on first open and registers the native messaging host for Chrome, Edge, Brave, Chromium and Vivaldi. It follows the ChatGPT window via `CGWindowListCopyWindowInfo` (no Accessibility or Screen Recording permission) and has no network access. Build on a Mac with `bash mac-helper/build.sh`.
+- `safari/`: `build-safari.sh` adapts the manifest (`safari_manifest.py`) and runs Apple's `safari-web-extension-converter`.
+- `.github/workflows/build.yml` builds all of this on every push to `main`; pushing a `v*` tag publishes a release with the extension zip, both helpers and the Safari test build. The panel's "Install Mac helper" button downloads the Mac helper from the latest release.
+- Signing and notarization: see `IMZALAMA.md` (Turkish). Tester instructions: `TESTCI_REHBERI_MAC.md`.
