@@ -396,25 +396,27 @@
  const DIAG_CLASS=/message|turn|user|assistant|markdown|prose|bubble|response|author|thread|conversation|chat|composer/i;
  function pageStructure(){
    const mains=[...document.querySelectorAll('main,[role="main"]')],len=el=>(el.innerText||'').length;
-   const root=mains.reduce((b,el)=>len(el)>len(b)?el:b,mains[0]||document.body),lines=[];
-   lines.push(`main areas: ${mains.map(m=>'t'+len(m)).join(', ')||'none'} · using t${len(root)}`);
-   const KEEP=['role','data-testid','data-message-author-role','data-turn'];
+   const main=mains.reduce((b,el)=>len(el)>len(b)?el:b,mains[0]||document.body),lines=[];
+   // v3: start at the conversation itself when the new shell marks it, and go deep enough to reach messages.
+   const thread=main.querySelector('[data-thread-find-target],[data-chatgpt-conversation-selection-target]')||main;
+   lines.push(`main areas: ${mains.map(m=>'t'+len(m)).join(', ')||'none'} · using t${len(main)} · thread ${thread===main?'not marked':'t'+len(thread)}`);
+   const KEEP=['role','data-testid','data-message-author-role','data-turn','data-message-id-present'];
    const walk=(el,d)=>{
-     if(lines.length>=450||d>22||el.id==='ai-limitscope-root'||/^(SCRIPT|STYLE|SVG|PATH|NOSCRIPT|TEMPLATE)$/i.test(el.tagName))return;
+     if(lines.length>=700||d>40||el.id==='ai-limitscope-root'||/^(SCRIPT|STYLE|SVG|PATH|NOSCRIPT|TEMPLATE|IMG|VIDEO|CANVAS)$/i.test(el.tagName))return;
      const marks=[];
      for(const a of el.attributes){
        if(KEEP.includes(a.name))marks.push(`${a.name}=${String(a.value).slice(0,40)}`);
        else if(a.name.startsWith('data-'))marks.push(a.name);
        else if(a.name==='aria-label')marks.push('aria-label');
      }
-     const cls=[...el.classList].filter(c=>DIAG_CLASS.test(c)).slice(0,4);if(cls.length)marks.push('.'+cls.join('.'));
-     if(el.id&&DIAG_CLASS.test(el.id))marks.push('#'+el.id.slice(0,30));
-     const kids=[...el.children];
-     if(marks.length||d<=4||kids.length>3)lines.push(`${'  '.repeat(Math.min(d,12))}${el.tagName.toLowerCase()}${marks.length?' ['+marks.join(' ')+']':''} ·${kids.length} ·t${(el.innerText||'').length}`);
-     for(const k of kids)walk(k,d+1);
+     const cls=[...el.classList].filter(c=>DIAG_CLASS.test(c)||/^(group|flex|items-end|justify-end|ms-auto|self-end|bg-)/.test(c)).map(c=>c.slice(0,32)).slice(0,5);
+     if(cls.length)marks.push('.'+cls.join('.'));
+     const kids=[...el.children],t=len(el);
+     if(t>0&&(marks.length||kids.length!==1||d<=3))lines.push(`${' '.repeat(Math.min(d,40))}${el.tagName.toLowerCase()}${marks.length?' ['+marks.join(' ')+']':''} ·${kids.length} ·t${t}`);
+     if(t>0)for(const k of kids)walk(k,d+1);
    };
-   walk(root,0);
-   return [`AI LimitScope page structure v2 · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,30000);
+   walk(thread,0);
+   return [`AI LimitScope page structure v3 · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,40000);
  }
  chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
    if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
