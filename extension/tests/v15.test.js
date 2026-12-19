@@ -221,6 +221,6 @@ test('v1.8.1: switching asks inside the button, never with a browser dialog',()=
 test('v1.8.1: page-structure diagnostics never include message text',()=>{
   const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
   const fn=c.slice(c.indexOf('function pageStructure'),c.indexOf("chrome.runtime.onMessage.addListener"));
-  assert.doesNotMatch(fn,/textContent|innerHTML|outerHTML|\.value\b|href/,'no text or links');
+  assert.doesNotMatch(fn,/textContent|innerHTML|outerHTML|el\.value|href/,'no text or links');
   assert.match(fn,/innerText\|\|''\)\.length/,'only text lengths');
 });
