@@ -185,7 +185,7 @@ test('v1.8: the lighter card always explains itself instead of disappearing',()=
   const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
   assert.match(html,/id="lighterInfo"/);
   assert.doesNotMatch(js,/\$\('lighterModelBtn2'\)\.hidden/,'the Tools button is never hidden');
-  assert.match(js,/Normal chat barely uses your limit/);
+  assert.doesNotMatch(js,/Normal chat/,'ChatGPT no longer has a separate chat mode');
   assert.match(js,/alsModelLabelsV18/);
 });
 test('v1.8.1: Work effort levels map to cost tiers',()=>{
@@ -202,9 +202,9 @@ test('v1.8.1: Work pill is found and its effort slider is lowered, never another
   assert.match(c,/key:'ArrowLeft'/);
   assert.match(c,/already on the lowest effort/);
 });
-test('v1.8.1: in Work the lighter card talks about effort, not "normal chat"',()=>{
+test('v1.8.1: the lighter card names the current setting and talks about effort',()=>{
   const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
-  assert.match(js,/inWork\?`You're on \$\{curLabel\}/);
+  assert.match(js,/You're on \$\{curLabel\}/);
   assert.match(fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8'),/modelLabel:currentModelLabel\(\)/);
 });
 test('v1.8.1: Work pill is found page-wide only when its whole text is "<version> <name> <effort>"',()=>{

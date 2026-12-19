@@ -176,14 +176,13 @@
    // The Tools card always stays visible and says why it is (not) suggesting a switch.
    const useful=!!saving?.useful,learned=allCompare.rows.length>=2;
    const cheapest=allCompare.rows[0],curRow=allCompare.rows.find(r=>r.tier===currentTier);
-   // Work's picker shows an effort level ("6.3 Astra Max"); normal chat shows a model name.
+   // ChatGPT's picker shows model + effort level ("6.3 Astra Max").
    const curLabel=String(draft?.modelLabel||model.labels?.[currentTier]||'').slice(0,40);
-   const inWork=/\b(minimal|low|medium|high|x-?high|extra high|max)\b/i.test(curLabel);
+   const hasEffort=/\b(minimal|low|medium|high|x-?high|extra high|max)\b/i.test(curLabel);
    $('lighterInfo').textContent=useful?`Your past tasks on ${saving.to} used ~${fmtPct(saving.five)} less of the 5-hour limit.`:
-     !learned?'Most of the limit goes to long Work tasks, not normal chat. After a few finished tasks this card shows which model or effort level saves the most.':
+     !learned?'After a few finished tasks this card shows which model or effort level uses the least of your limit.':
      curRow&&cheapest&&curRow.tier===cheapest.tier?`You're already on the most economical setting (~${fmtPct(curRow.five)} per task). Nothing to change.`:
-     inWork?`You're on ${curLabel}. On your past tasks a lower effort saved less than ${I.USEFUL_SAVING}% of the 5-hour limit, so there's nothing worth changing yet. A suggestion appears here when it would help.`:
-     'Normal chat barely uses your limit, so switching here would save almost nothing. Before a long Work task, a suggestion appears here.';
+     `${curLabel?`You're on ${curLabel}. `:''}On your past tasks a lighter ${hasEffort?'effort':'model or effort'} saved less than ${I.USEFUL_SAVING}% of the 5-hour limit, so there's nothing worth changing yet. A suggestion appears here when it would help.`;
    $('lighterInfo').classList.toggle('good',useful);
    const btn2=$('lighterModelBtn2');btn2.classList.toggle('primary',useful);btn2.classList.toggle('subtle',!useful);
    for(const id of ['lighterModelBtn','lighterModelBtn2']){
