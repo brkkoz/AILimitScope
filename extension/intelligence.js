@@ -255,7 +255,7 @@
  function modelTier(label){
    const t=String(label||'').toLowerCase();
    if(!t.trim())return null;
-   if(/\bpro\b/.test(t))return 'pro';
+   if(/\bpro\b|\bmax\b|x-?high|extra[\s-]?high|\bultra\b|en yüksek/.test(t))return 'pro';
    if(/mini|instant|fast|light|nano|hızlı|anında/.test(t))return 'light';
    if(/thinking|reason|\bo3\b|\bo1\b|deep|düşün|\bhigh\b|\bheavy\b|extended|yüksek/.test(t))return 'thinking';
    if(/\b(low|minimal)\b|düşük/.test(t))return 'light';

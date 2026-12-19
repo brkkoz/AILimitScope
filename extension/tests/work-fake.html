@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fake Work composer</title>
+<!-- Mimics ChatGPT Work's composer: a "6.2 Sol High" pill that opens an effort slider. -->
+<style>body{background:#111;color:#eee;font:14px system-ui}#pop{position:absolute;top:80px;left:20px;background:#2a2a2a;padding:12px;border-radius:10px}</style>
+<script>
+window.__listeners=[];window.__store={};
+window.chrome={runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener:f=>__listeners.push(f)}},
+  storage:{local:{get:async k=>({[k]:__store[k]}),set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+</script>
+<main><span role="slider" aria-valuenow="5" aria-valuemin="0" id="volume">unrelated volume slider</span><form><div contenteditable="true" id="prompt-textarea"></div>
+<button type="button" id="pill">6.2 Sol High</button></form></main>
+<div id="pop" hidden><div>6.2 Sol <span id="lv">High</span></div>
+<span role="slider" tabindex="0" id="sl" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2" aria-valuetext="High">●</span></div>
+<script>
+const LV=['Low','Medium','High','Extra High','Max'];
+pill.onclick=()=>{pop.hidden=false;};
+sl.addEventListener('keydown',e=>{let v=+sl.getAttribute('aria-valuenow');
+  if(e.key==='ArrowLeft')v=Math.max(0,v-1);if(e.key==='ArrowRight')v=Math.min(4,v+1);
+  sl.setAttribute('aria-valuenow',v);sl.setAttribute('aria-valuetext',LV[v]);lv.textContent=LV[v];pill.textContent='6.2 Sol '+LV[v];});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')pop.hidden=true;});
+</script>
+<script src="../engine.js"></script><script src="../intelligence.js"></script><script src="../content.js"></script>

@@ -116,7 +116,7 @@
    const direct=document.querySelector(MODEL_TRIGGER);if(direct)return direct;
    // Newer UI shows the model as a pill in the composer (e.g. "GPT-6.2 Sol High").
    return Array.from(document.querySelectorAll('form button,[data-testid*="composer" i] button')).find(b=>
-     /\b(gpt|o\d|chatgpt)\b|instant|thinking|\bpro\b|\bmini\b/i.test((b.innerText||'')+' '+(b.getAttribute('aria-label')||'')))||null;
+     /\b(gpt|o\d|chatgpt)\b|instant|thinking|\bpro\b|\bmini\b|select model|model seç|\b\d+(?:\.\d+)?\s+[a-z]+\s+(?:minimal|low|medium|high|x-?high|extra high|max)\b/i.test((b.innerText||'')+' '+(b.getAttribute('aria-label')||'')))||null;
  }
  const MODEL_TRIGGER='[data-testid="model-switcher-dropdown-button"],button[aria-label*="Model selector" i],button[aria-label*="model" i][aria-haspopup="menu"],button[aria-label*="Model seçici" i]';
  // v1.8: the picker's own wording (e.g. "GPT-6.2 Sol Low"), so suggestions use the names the user sees.
@@ -307,15 +307,49 @@
    for(const type of ['pointerdown','mousedown','pointerup','mouseup','click'])
      el.dispatchEvent(new (type.startsWith('pointer')?PointerEvent:MouseEvent)(type,{bubbles:true,cancelable:true,button:0,pointerType:'mouse'}));
  }
- async function switchToLighterModel(){
+ // v1.8.1 Work mode: the composer pill opens an effort slider (Low … Max) instead of a model menu.
+ // Lighter = move it left, one step at a time, until the target tier (or the lowest step) is reached.
+ const visibleSliders=()=>[...document.querySelectorAll('[role="slider"]')].filter(el=>el.getClientRects().length&&!el.closest('#ai-limitscope-root'));
+ const sliderValue=el=>{const v=Number(el.getAttribute('aria-valuenow'));return Number.isFinite(v)?v:null;};
+ const triggerText=()=>{const t=findModelTrigger();return t?String(t.innerText||t.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,60):'';};
+ function stepLeft(el){
+   el.focus();
+   for(const type of ['keydown','keyup'])el.dispatchEvent(new KeyboardEvent(type,{key:'ArrowLeft',code:'ArrowLeft',keyCode:37,bubbles:true,cancelable:true}));
+ }
+ async function lowerEffort(slider,before,targetTier){
+   const min=Number(slider.getAttribute('aria-valuemin'));
+   const start=sliderValue(slider);
+   if(start===null)return null;
+   if(Number.isFinite(min)&&start<=min){closeMenus();return {ok:false,already:true,reason:`You are already on the lowest effort (${before||'current setting'}).`};}
+   let now=start;
+   for(let step=0;step<6;step++){
+     stepLeft(slider);await sleep(180);
+     const next=sliderValue(slider);
+     if(next===null||next>=now)break;
+     now=next;
+     const tier=I?.modelTier?.(String(slider.getAttribute('aria-valuetext')||'')+' '+triggerText());
+     if(!targetTier||tier===targetTier||(Number.isFinite(min)&&now<=min))break;
+   }
+   closeMenus();await sleep(200);
+   if(now>=start)return {ok:false,reason:'The effort slider did not move. Drag it to the left in ChatGPT.'};
+   return {ok:true,from:before,to:triggerText()||slider.getAttribute('aria-valuetext')||'a lower effort'};
+ }
+ function closeMenus(){
+   const target=document.activeElement||document.body;
+   target.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
+ }
+ async function switchToLighterModel(targetTier){
    if(isResponding())return {ok:false,reason:'A reply is still being generated. Switch after it finishes; the running reply is never changed.'};
    const trigger=findModelTrigger();
    if(!trigger)return {ok:false,reason:'ChatGPT model menu was not found on this page. Choose a lighter model manually in the model menu.'};
    const before=(trigger.innerText||trigger.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,60);
+   const sliderBefore=new Set(visibleSliders()); // only a slider opened by this click counts
    pressButton(trigger);
    let items=[];
    for(let i=0;i<15&&!items.length;i++){
      await sleep(100);
+     const slider=visibleSliders().find(el=>!sliderBefore.has(el));
+     if(slider){const r=await lowerEffort(slider,before,targetTier);if(r)return r;}
      items=[...document.querySelectorAll('[role="menu"] [role="menuitemradio"],[role="menu"] [role="menuitem"],[role="menu"] [data-testid^="model-switcher-"]')]
        .filter(el=>(el.innerText||'').trim()&&!/upgrade|yükselt|legacy|more models|diğer modeller|eski modeller/i.test(el.innerText));
    }
@@ -352,7 +386,7 @@
    if(message?.type==='ALS_PING'){reply({ok:true,conversation:getConversation()});return;}
    if(message?.type==='ALS_PASTE_PROMPT'){reply(pastePrompt(message.text));return;}
    if(message?.type==='ALS_SWITCH_MODEL'){
-     switchToLighterModel().then(reply,error=>reply({ok:false,reason:String(error?.message||error).slice(0,160)}));
+     switchToLighterModel(['light','standard','thinking','pro'].includes(message.tier)?message.tier:null).then(reply,error=>reply({ok:false,reason:String(error?.message||error).slice(0,160)}));
      return true;
    }
    if(message?.type==='ALS_CONTEXT_ON_DEMAND'){

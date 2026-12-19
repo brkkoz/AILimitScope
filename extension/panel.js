@@ -2,6 +2,7 @@
  'use strict';
  if(!chrome.sidePanel)document.documentElement.classList.add('popup'); // Safari: toolbar popup
  const E=globalThis.AILimitScopeEngine,I=globalThis.AILimitScopeIntelligence,C=globalThis.AILimitScopeContextPlanner,$=id=>document.getElementById(id);
+ let lastSaving=null; // last lighter-model suggestion, used by the switch button
  const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18'];
  let checkpointIdToEdit=null;
  let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
@@ -155,7 +156,7 @@
    const draftCat=relevant?I.category({signals:draft.signals||[]}):null;
    const compare=I.modelCompare(costs,draftCat);
    const currentTier=draft?.tier||null;
-   const saving=I.lighterSaving(compare,currentTier,model.labels);
+   const saving=I.lighterSaving(compare,currentTier,model.labels);lastSaving=saving;
    const allCompare=I.modelCompare(costs,null);
    renderModelCosts(allCompare,currentTier);
    const chips=$('fitModels');chips.replaceChildren();
@@ -591,13 +592,13 @@
 
  // ---- Lighter model for the next message ----
  async function switchLighter(btnId,resultId){
-   if(!confirm('Switch ChatGPT to a lighter model for your next message?\n\nThe reply that is running now is not affected. You can switch back in ChatGPT’s model menu.'))return;
+   if(!confirm('Switch ChatGPT to a lighter model or lower effort for your next message or Work task?\n\nWhat is running now is not affected. You can switch back in ChatGPT’s model menu.'))return;
    const btn=$(btnId);btn.dataset.busy='1';btn.disabled=true;$(resultId).textContent='Opening ChatGPT’s model menu…';
    try{
      const found=await findChatTab();
      if(!found){$(resultId).textContent='Open a ChatGPT tab first.';return;}
      if(!await ensureContent(found.tab.id)){$(resultId).textContent='Couldn’t reach the ChatGPT tab. Refresh it once.';return;}
-     const r=await chrome.tabs.sendMessage(found.tab.id,{type:'ALS_SWITCH_MODEL'});
+     const r=await chrome.tabs.sendMessage(found.tab.id,{type:'ALS_SWITCH_MODEL',tier:lastSaving?.useful?lastSaving.tier:null});
      $(resultId).textContent=r?.ok?`✓ ${r.from||'Current'} → ${r.to}. Your next message uses it.`:(r?.reason||'Couldn’t switch the model.');
    }catch(_){$(resultId).textContent='Couldn’t switch. Pick a lighter model in ChatGPT’s menu.';}
    finally{delete btn.dataset.busy;btn.disabled=false;render();}

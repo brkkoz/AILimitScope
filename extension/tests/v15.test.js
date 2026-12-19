@@ -188,3 +188,17 @@ test('v1.8: the lighter card always explains itself instead of disappearing',()=
   assert.match(js,/Normal chat barely uses your limit/);
   assert.match(js,/alsModelLabelsV18/);
 });
+test('v1.8.1: Work effort levels map to cost tiers',()=>{
+  assert.equal(I.modelTier('6.2 Sol Low'),'light');
+  assert.equal(I.modelTier('6.2 Sol Medium'),'standard');
+  assert.equal(I.modelTier('6.2 Sol High'),'thinking');
+  assert.equal(I.modelTier('6.2 Sol Extra High'),'pro');
+  assert.equal(I.modelTier('6.2 Sol Max'),'pro');
+});
+test('v1.8.1: Work pill is found and its effort slider is lowered, never another slider',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  assert.match(c,/select model\|model seç\|/,'"Select model" / "6.2 Sol High" pill is recognized');
+  assert.match(c,/sliderBefore=new Set\(visibleSliders\(\)\)/,'only a slider opened by the click');
+  assert.match(c,/key:'ArrowLeft'/);
+  assert.match(c,/already on the lowest effort/);
+});
