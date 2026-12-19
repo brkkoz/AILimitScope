@@ -221,7 +221,7 @@
    const fit=draft?computeFit(result):null;
    showFit(fit);
    chrome.storage.local.set({[DRAFT]:{at:lastDraftAt,band:result.band,signals:result.signals,
-     suggestions:result.suggestions,length:draft.length,tier:result.tier,fit}}).catch(()=>{});
+     suggestions:result.suggestions,length:draft.length,tier:result.tier,modelLabel:currentModelLabel(),fit}}).catch(()=>{});
  }
  // "Will it fit?": compare what similar past tasks cost YOU with what is left now.
  function freshLatest(){
