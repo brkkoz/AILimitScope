@@ -32,8 +32,16 @@
    }
    return null;
  }
+ // v1.8.1: the new ChatGPT shell keeps more than one <main> (a hidden swipe-back page that is
+ // empty and still loading, plus the visible conversation). Use the one with the most visible text.
+ function mainArea(doc){
+   const list=[...(doc.querySelectorAll?.('main,[role="main"]')||[])];
+   if(!list.length)return doc;
+   const size=el=>{try{return String(el.innerText??el.textContent??'').length;}catch(_){return 0;}};
+   return list.reduce((best,el)=>size(el)>size(best)?el:best,list[0]);
+ }
  function extract(doc,conversation='',activity=null){
-   const area=doc.querySelector('main')||doc.querySelector('[role="main"]')||doc;
+   const area=mainArea(doc);
    const candidates=[];
    function add(el,role,method){
      if(!['user','assistant'].includes(role)||!el)return;
@@ -115,7 +123,7 @@
    return null;
  }
  function planProgress(doc){
-   const area=doc.querySelector('main')||doc.querySelector('[role="main"]')||doc;
+   const area=mainArea(doc);
    const assistants=[...area.querySelectorAll('[data-message-author-role="assistant"],[data-turn="assistant"],[data-testid="assistant-message"]')]
      .filter(el=>!el.closest?.('nav,aside'));
    const last=assistants.at(-1);if(!last)return null;

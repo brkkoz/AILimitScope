@@ -7,6 +7,7 @@
 - The Work button ("6.3 Astra Max") is found even when it sits outside the message box, and the card names your current setting. ChatGPT now has one screen for chat and Work, so the old "normal chat" wording is gone.
 - Switching asks inside the button ("Click again to switch") instead of a browser dialog, and the card refreshes the setting's name right after a switch.
 - When Plan or Checkpoint can't read the conversation, a "Copy page structure (no message text)" button copies the page layout so support for a new ChatGPT layout can be added.
+- **Plan and Checkpoint read the new ChatGPT screen again.** The new layout keeps a hidden, empty page next to the conversation; the extension read that one ("0 messages"). It now reads the area that actually shows text.
 - Suggestions use the name shown in ChatGPT's picker (for example "GPT-6.2 Sol Low" in Work) instead of a generic "Instant".
 
 # AI LimitScope v1.8.0

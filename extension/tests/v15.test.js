@@ -224,3 +224,15 @@ test('v1.8.1: page-structure diagnostics never include message text',()=>{
   assert.doesNotMatch(fn,/textContent|innerHTML|outerHTML|el\.value|href/,'no text or links');
   assert.match(fn,/innerText\|\|''\)\.length/,'only text lengths');
 });
+test('v1.8.1: with several <main> areas the one with visible text is read (new ChatGPT shell)',()=>{
+  const X=require(path.join(__dirname,'..','conversation-extract.js'));
+  const el=(attrs,text,kids=[])=>({innerText:text,textContent:text,children:kids,getAttribute:k=>attrs[k]??null,closest:()=>null,
+    querySelector:()=>null,querySelectorAll:sel=>sel.includes('data-message-author-role')?kids.filter(k=>k.getAttribute('data-message-author-role')):[],
+    compareDocumentPosition:()=>4});
+  const user=el({'data-message-author-role':'user'},'Why does my shop not sell?');
+  const bot=el({'data-message-author-role':'assistant'},'First I will check how the shop looks to a buyer.');
+  const hidden=el({},'',[]),visible=el({},'Why does my shop not sell? First I will check…',[user,bot]);
+  const doc={querySelectorAll:sel=>/main/.test(sel)?[hidden,visible]:[],querySelector:sel=>/main/.test(sel)?hidden:null};
+  const r=X.extract(doc,'c1');
+  assert.deepEqual(r.messages.map(m=>m.role).sort(),['assistant','user'],'both messages found, not 0');
+});

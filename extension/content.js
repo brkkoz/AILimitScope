@@ -395,7 +395,9 @@
  // No text, no links, no values except role / data-testid / message-role markers. The user copies it.
  const DIAG_CLASS=/message|turn|user|assistant|markdown|prose|bubble|response|author|thread|conversation|chat|composer/i;
  function pageStructure(){
-   const root=document.querySelector('main')||document.body,lines=[];
+   const mains=[...document.querySelectorAll('main,[role="main"]')],len=el=>(el.innerText||'').length;
+   const root=mains.reduce((b,el)=>len(el)>len(b)?el:b,mains[0]||document.body),lines=[];
+   lines.push(`main areas: ${mains.map(m=>'t'+len(m)).join(', ')||'none'} · using t${len(root)}`);
    const KEEP=['role','data-testid','data-message-author-role','data-turn'];
    const walk=(el,d)=>{
      if(lines.length>=450||d>22||el.id==='ai-limitscope-root'||/^(SCRIPT|STYLE|SVG|PATH|NOSCRIPT|TEMPLATE)$/i.test(el.tagName))return;
@@ -412,7 +414,7 @@
      for(const k of kids)walk(k,d+1);
    };
    walk(root,0);
-   return [`AI LimitScope page structure · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,30000);
+   return [`AI LimitScope page structure v2 · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,30000);
  }
  chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
    if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
