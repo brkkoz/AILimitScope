@@ -119,6 +119,17 @@
      /\b(gpt|o\d|chatgpt)\b|instant|thinking|\bpro\b|\bmini\b/i.test((b.innerText||'')+' '+(b.getAttribute('aria-label')||'')))||null;
  }
  const MODEL_TRIGGER='[data-testid="model-switcher-dropdown-button"],button[aria-label*="Model selector" i],button[aria-label*="model" i][aria-haspopup="menu"],button[aria-label*="Model seçici" i]';
+ // v1.8: the picker's own wording (e.g. "GPT-6.2 Sol Low"), so suggestions use the names the user sees.
+ const LABELS='alsModelLabelsV18';
+ function currentModelLabel(){
+   const el=findModelTrigger();
+   return el?String(el.innerText||el.getAttribute('aria-label')||'').split('\n')[0].replace(/\s+/g,' ').trim().slice(0,40):'';
+ }
+ async function rememberModelLabel(tier){
+   const label=currentModelLabel();if(!tier||!label)return;
+   try{const d=await chrome.storage.local.get(LABELS),m=d[LABELS]&&typeof d[LABELS]==='object'?d[LABELS]:{};
+     if(m[tier]!==label)await chrome.storage.local.set({[LABELS]:{...m,[tier]:label}});}catch(_){}
+ }
  function currentTier(){
    const el=findModelTrigger();
    const text=el?((el.innerText||'')+' '+(el.getAttribute('aria-label')||'')).trim():'';
@@ -206,6 +217,7 @@
  function observeDraft(){
    const draft=getDraft();if(draft===lastSeenDraft||now()-lastDraftAt<1800)return;
    lastSeenDraft=draft;lastDraftAt=now();const result={...E.analyzePrompt(draft),tier:currentTier()};
+   rememberModelLabel(result.tier);
    const fit=draft?computeFit(result):null;
    showFit(fit);
    chrome.storage.local.set({[DRAFT]:{at:lastDraftAt,band:result.band,signals:result.signals,

@@ -169,3 +169,22 @@ test('offline schedule sends one resume message instead of the generic reset',()
   assert.equal(msg.at,resetFiveAt+60000);
   assert.doesNotMatch(msg.text,/secret goal/,'chat content is not sent to the worker');
 });
+
+test('v1.8: a switch is only "useful" from 3 points, and uses the name shown in the picker',()=>{
+  const cmp={rows:[{tier:'light',label:'Instant',five:2,week:1},{tier:'standard',label:'Auto',five:3,week:1.5},{tier:'thinking',label:'Thinking',five:9,week:4}]};
+  const small=I.lighterSaving(cmp,'standard');
+  assert.equal(small.useful,false,'1 point is not worth suggesting (normal chat)');
+  const big=I.lighterSaving(cmp,'thinking',{light:'GPT-6.2 Sol Low'});
+  assert.equal(big.useful,true);assert.equal(big.five,7);
+  assert.equal(big.to,'GPT-6.2 Sol Low','Work wording, not "Instant"');
+  assert.equal(I.lighterSaving(cmp,'thinking').to,'Instant','falls back to the generic name');
+  assert.equal(I.USEFUL_SAVING,3);
+});
+test('v1.8: the lighter card always explains itself instead of disappearing',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
+  const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
+  assert.match(html,/id="lighterInfo"/);
+  assert.doesNotMatch(js,/\$\('lighterModelBtn2'\)\.hidden/,'the Tools button is never hidden');
+  assert.match(js,/Normal chat barely uses your limit/);
+  assert.match(js,/alsModelLabelsV18/);
+});

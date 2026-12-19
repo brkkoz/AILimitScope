@@ -182,3 +182,5 @@ a.dock-download{display:block;text-align:center;text-decoration:none;border-radi
 .ss-more[hidden]{display:none}
 /* Safari has no side panel: the panel opens as a toolbar popup there */
 html.popup body{width:390px;max-height:600px;overflow-y:auto}
+.lighter-info{margin:8px 0 10px;line-height:1.4}
+.lighter-info.good{color:var(--good,#69cfa1)}

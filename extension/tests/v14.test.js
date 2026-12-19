@@ -19,7 +19,7 @@ test('no email or WhatsApp channel remains in the panel',()=>{
   assert.doesNotMatch(html+js,/whatsapp|e-?mail alert/i);
 });
 test('lighter-model shortcut is tied to risky/unlikely verdicts and disabled while replying',()=>{
-  assert.match(js,/needsLighter=verdict==='risky'\|\|verdict==='unlikely'/);
+  assert.match(js,/needsLighter=\(verdict==='risky'\|\|verdict==='unlikely'\)&&!!saving\?\.useful/);
   assert.match(js,/btn\.disabled=responding/);
 });
 test('secrets are still excluded from export',()=>{

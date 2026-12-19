@@ -274,11 +274,15 @@
    return {rows,basis};
  }
  // Savings of the lightest learned tier against the current one (5-hour points).
- function lighterSaving(compare,currentTier){
+ // v1.8: below USEFUL_SAVING points of the 5-hour limit a switch is not worth suggesting
+ // (normal chat barely uses the limit; long Work tasks are where it pays off).
+ const USEFUL_SAVING=3;
+ function lighterSaving(compare,currentTier,labels){
    const rows=compare?.rows||[],cur=rows.find(r=>r.tier===currentTier),light=rows[0];
    if(!cur||!light||light.tier===currentTier)return null;
    const five=cur.five-light.five,week=cur.week-light.week;
-   return five>0.2||week>0.1?{to:light.label,tier:light.tier,five,week}:null;
+   const to=(labels&&typeof labels[light.tier]==='string'&&labels[light.tier].trim())||light.label;
+   return five>0.2||week>0.1?{to,tier:light.tier,five,week,useful:five>=USEFUL_SAVING}:null;
  }
 
  // ---- v1.5 Weekly pace ----
@@ -308,5 +312,5 @@
    const runOutAt=now+latest.week/perDay*DAY;
    return {...base,status:runOutAt<resetWeekAt?'too-fast':'on-track',perDay,runOutAt};
  }
- return {normalizeEvents,currentTasks,intervals,backtest,buildModel,assessRisk,saveLimitPlan,checkpointPrompt,taskCosts,fitEstimate,category,modelTier,modelCompare,lighterSaving,weeklyPace,TIER_LABEL};
+ return {normalizeEvents,currentTasks,intervals,backtest,buildModel,assessRisk,saveLimitPlan,checkpointPrompt,taskCosts,fitEstimate,category,modelTier,modelCompare,lighterSaving,USEFUL_SAVING,weeklyPace,TIER_LABEL};
 });

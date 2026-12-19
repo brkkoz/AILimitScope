@@ -2,7 +2,7 @@
  'use strict';
  if(!chrome.sidePanel)document.documentElement.classList.add('popup'); // Safari: toolbar popup
  const E=globalThis.AILimitScopeEngine,I=globalThis.AILimitScopeIntelligence,C=globalThis.AILimitScopeContextPlanner,$=id=>document.getElementById(id);
- const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17'];
+ const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18'];
  let checkpointIdToEdit=null;
  let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
  const percent=n=>E.isPct(n)?`${Number(n.toFixed(1))}%`:'—';
@@ -75,7 +75,7 @@
    const all=await chrome.storage.local.get(KEYS);
    model.readings=Array.isArray(all.alsUsageV04?.readings)?all.alsUsageV04.readings:[];
    model.live=all.alsUsageV04?.live&&Number.isFinite(all.alsUsageV04.live.at)?all.alsUsageV04.live:null;
-   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.resume=all.alsResumeV15||null;
+   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.labels=all.alsModelLabelsV18||null;model.resume=all.alsResumeV15||null;
    model.events=Array.isArray(all.alsTaskSignalsV10)?all.alsTaskSignalsV10:[];
    model.checkpoints=Array.isArray(all.alsCheckpointsV10)?all.alsCheckpointsV10:[];
    model.feedback=Array.isArray(all.alsRiskFeedbackV10)?all.alsRiskFeedbackV10:[];
@@ -155,8 +155,9 @@
    const draftCat=relevant?I.category({signals:draft.signals||[]}):null;
    const compare=I.modelCompare(costs,draftCat);
    const currentTier=draft?.tier||null;
-   const saving=I.lighterSaving(compare,currentTier);
-   renderModelCosts(I.modelCompare(costs,null),currentTier);
+   const saving=I.lighterSaving(compare,currentTier,model.labels);
+   const allCompare=I.modelCompare(costs,null);
+   renderModelCosts(allCompare,currentTier);
    const chips=$('fitModels');chips.replaceChildren();
    if(relevant&&compare.rows.length>=2){
      for(const row of compare.rows){
@@ -167,16 +168,26 @@
      }
    }
    chips.hidden=!chips.childElementCount;
-   // The lighter-model shortcut appears only when it can help: the prompt looks risky.
-   const needsLighter=verdict==='risky'||verdict==='unlikely';
+   // The lighter-model shortcut appears only when it can help: the prompt looks risky
+   // and a lighter setting saved a real amount on your own past tasks (v1.8).
+   const needsLighter=(verdict==='risky'||verdict==='unlikely')&&!!saving?.useful;
    $('lighterModelBtn').hidden=!needsLighter;
+   // The Tools card always stays visible and says why it is (not) suggesting a switch.
+   const useful=!!saving?.useful,learned=allCompare.rows.length>=2;
+   const cheapest=allCompare.rows[0],curRow=allCompare.rows.find(r=>r.tier===currentTier);
+   $('lighterInfo').textContent=useful?`Your past tasks on ${saving.to} used ~${fmtPct(saving.five)} less of the 5-hour limit.`:
+     !learned?'Most of the limit goes to long Work tasks, not normal chat. After a few finished tasks this card shows which model or effort level saves the most.':
+     curRow&&cheapest&&curRow.tier===cheapest.tier?`You're already on the most economical setting (~${fmtPct(curRow.five)} per task). Nothing to change.`:
+     'Normal chat barely uses your limit, so switching here would save almost nothing. Before a long Work task, a suggestion appears here.';
+   $('lighterInfo').classList.toggle('good',useful);
+   const btn2=$('lighterModelBtn2');btn2.classList.toggle('primary',useful);btn2.classList.toggle('subtle',!useful);
    for(const id of ['lighterModelBtn','lighterModelBtn2']){
      const btn=$(id);
      if(btn.dataset.busy)continue;
      btn.disabled=responding;
      btn.textContent=responding?'Available when the reply finishes':
-       saving?`Switch to ${saving.to} · saves ~${fmtPct(saving.five)}`:
-       id==='lighterModelBtn'?'Switch next message to a lighter model':'Switch to a lighter model';
+       useful?`Switch to ${saving.to} · saves ~${fmtPct(saving.five)}`:
+       id==='lighterModelBtn'?'Switch next message to a lighter model':'Switch anyway';
    }
 
    // ---- Plan progress ----
