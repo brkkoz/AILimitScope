@@ -112,12 +112,20 @@
    return '';
  }
  // v1.5: the model currently chosen in ChatGPT's picker (label only, used to learn cost per model).
+ // Work's pill ("6.3 Astra Max", "Select model") is not always inside the composer form:
+ // look page-wide, but only for a button whose whole text has exactly that shape.
+ const WORK_PILL=/^(?:gpt-?)?\d+(?:\.\d+)?\s+[a-z]+(?:\s+(?:minimal|low|medium|high|x-?high|extra high|max))$|^select model$|^model seç$/i;
+ function workPill(){
+   return [...document.querySelectorAll('button,[role="button"]')].find(b=>!b.closest('#ai-limitscope-root,nav,aside')&&
+     WORK_PILL.test(String(b.innerText||'').replace(/\s+/g,' ').trim()))||null;
+ }
  function findModelTrigger(){
    const direct=document.querySelector(MODEL_TRIGGER);if(direct)return direct;
    // Newer UI shows the model as a pill in the composer (e.g. "GPT-6.2 Sol High").
    return Array.from(document.querySelectorAll('form button,[data-testid*="composer" i] button')).find(b=>
-     /\b(gpt|o\d|chatgpt)\b|instant|thinking|\bpro\b|\bmini\b|select model|model seç|\b\d+(?:\.\d+)?\s+[a-z]+\s+(?:minimal|low|medium|high|x-?high|extra high|max)\b/i.test((b.innerText||'')+' '+(b.getAttribute('aria-label')||'')))||null;
+     /\b(gpt|o\d|chatgpt)\b|instant|thinking|\bpro\b|\bmini\b|select model|model seç|\b\d+(?:\.\d+)?\s+[a-z]+\s+(?:minimal|low|medium|high|x-?high|extra high|max)\b/i.test((b.innerText||'')+' '+(b.getAttribute('aria-label')||'')))||workPill();
  }
+
  const MODEL_TRIGGER='[data-testid="model-switcher-dropdown-button"],button[aria-label*="Model selector" i],button[aria-label*="model" i][aria-haspopup="menu"],button[aria-label*="Model seçici" i]';
  // v1.8: the picker's own wording (e.g. "GPT-6.2 Sol Low"), so suggestions use the names the user sees.
  const LABELS='alsModelLabelsV18';

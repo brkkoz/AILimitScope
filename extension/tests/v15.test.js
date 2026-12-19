@@ -207,3 +207,9 @@ test('v1.8.1: in Work the lighter card talks about effort, not "normal chat"',()
   assert.match(js,/inWork\?`You're on \$\{curLabel\}/);
   assert.match(fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8'),/modelLabel:currentModelLabel\(\)/);
 });
+test('v1.8.1: Work pill is found page-wide only when its whole text is "<version> <name> <effort>"',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  const re=new RegExp(c.match(/const WORK_PILL=\/(.+)\/i;/)[1],'i');
+  for(const ok of ['6.3 Astra Max','6.2 Sol High','GPT-6.2 Sol Low','Select model'])assert.ok(re.test(ok),ok);
+  for(const no of ['6.3 Astra','Upgrade to Max','Share','Etsy satış hataları analizi','2 new messages high'])assert.ok(!re.test(no),no);
+});

@@ -9,9 +9,9 @@ window.chrome={runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener:
   storage:{local:{get:async k=>({[k]:__store[k]}),set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
 </script>
 <main><span role="slider" aria-valuenow="5" aria-valuemin="0" id="volume">unrelated volume slider</span><form><div contenteditable="true" id="prompt-textarea"></div>
-<button type="button" id="pill">6.2 Sol High</button></form></main>
-<div id="pop" hidden><div>6.2 Sol <span id="lv">High</span></div>
-<span role="slider" tabindex="0" id="sl" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2" aria-valuetext="High">●</span></div>
+</form><div class="toolbar"><button type="button" id="pill">6.3 Astra Max</button></div></main>
+<div id="pop" hidden><div>6.2 Sol <span id="lv">Max</span></div>
+<span role="slider" tabindex="0" id="sl" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4" aria-valuetext="Max">●</span></div>
 <script>
 const LV=['Low','Medium','High','Extra High','Max'];
 pill.onclick=()=>{pop.hidden=false;};
