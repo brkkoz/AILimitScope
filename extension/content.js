@@ -51,7 +51,7 @@
  <div class="fit" id="fit" role="status" aria-live="polite"></div>`;
  shadow.append(widget);document.documentElement.append(root);
  const $=id=>shadow.getElementById(id);
- let readings=[],live=null,taskEvents=[],activity=null,settings={notifications:true,showWidget:true},reader=null,lastSeenDraft='',lastDraftAt=0,lastSendAt=0,lastRisk='',lastResponseSignalAt=0;
+ let readings=[],live=null,taskEvents=[],activity=null,settings={notifications:true,showWidget:true},reader=null,lastSeenDraft='',lastSeenLabel='',lastDraftAt=0,lastSendAt=0,lastRisk='',lastResponseSignalAt=0;
  let pos=null,dragging=null,lastDragAt=0;
  const now=()=>Date.now();
  const getPath=()=>location.pathname.replace(/[^\w\-\/]/g,'').slice(0,150);
@@ -223,8 +223,9 @@
    if(/(?:send.message|send-button|submit-prompt|send prompt)/.test(label))sendDetected();
  }
  function observeDraft(){
-   const draft=getDraft();if(draft===lastSeenDraft||now()-lastDraftAt<1800)return;
-   lastSeenDraft=draft;lastDraftAt=now();const result={...E.analyzePrompt(draft),tier:currentTier()};
+   // Also refresh when the model/effort changes (e.g. after "Switch"), not only when the text does.
+   const draft=getDraft(),label=currentModelLabel();if((draft===lastSeenDraft&&label===lastSeenLabel)||now()-lastDraftAt<1800)return;
+   lastSeenDraft=draft;lastSeenLabel=label;lastDraftAt=now();const result={...E.analyzePrompt(draft),tier:currentTier()};
    rememberModelLabel(result.tier);
    const fit=draft?computeFit(result):null;
    showFit(fit);
@@ -390,7 +391,31 @@
    }
    return {ok:true};
  }
+ // v1.8.1 diagnostics: the page SKELETON only, so message reading can be fixed for new ChatGPT layouts.
+ // No text, no links, no values except role / data-testid / message-role markers. The user copies it.
+ const DIAG_CLASS=/message|turn|user|assistant|markdown|prose|bubble|response|author|thread|conversation|chat|composer/i;
+ function pageStructure(){
+   const root=document.querySelector('main')||document.body,lines=[];
+   const KEEP=['role','data-testid','data-message-author-role','data-turn'];
+   const walk=(el,d)=>{
+     if(lines.length>=450||d>22||el.id==='ai-limitscope-root'||/^(SCRIPT|STYLE|SVG|PATH|NOSCRIPT|TEMPLATE)$/i.test(el.tagName))return;
+     const marks=[];
+     for(const a of el.attributes){
+       if(KEEP.includes(a.name))marks.push(`${a.name}=${String(a.value).slice(0,40)}`);
+       else if(a.name.startsWith('data-'))marks.push(a.name);
+       else if(a.name==='aria-label')marks.push('aria-label');
+     }
+     const cls=[...el.classList].filter(c=>DIAG_CLASS.test(c)).slice(0,4);if(cls.length)marks.push('.'+cls.join('.'));
+     if(el.id&&DIAG_CLASS.test(el.id))marks.push('#'+el.id.slice(0,30));
+     const kids=[...el.children];
+     if(marks.length||d<=4||kids.length>3)lines.push(`${'  '.repeat(Math.min(d,12))}${el.tagName.toLowerCase()}${marks.length?' ['+marks.join(' ')+']':''} ·${kids.length} ·t${(el.innerText||'').length}`);
+     for(const k of kids)walk(k,d+1);
+   };
+   walk(root,0);
+   return [`AI LimitScope page structure · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,30000);
+ }
  chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
+   if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
    if(message?.type==='ALS_PING'){reply({ok:true,conversation:getConversation()});return;}
    if(message?.type==='ALS_PASTE_PROMPT'){reply(pastePrompt(message.text));return;}
    if(message?.type==='ALS_SWITCH_MODEL'){

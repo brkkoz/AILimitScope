@@ -187,7 +187,7 @@
    const btn2=$('lighterModelBtn2');btn2.classList.toggle('primary',useful);btn2.classList.toggle('subtle',!useful);
    for(const id of ['lighterModelBtn','lighterModelBtn2']){
      const btn=$(id);
-     if(btn.dataset.busy)continue;
+     if(btn.dataset.busy||btn.dataset.armed)continue;
      btn.disabled=responding;
      btn.textContent=responding?'Available when the reply finishes':
        useful?`Switch to ${saving.to} · saves ~${fmtPct(saving.five)}`:
@@ -303,6 +303,16 @@
  }
  // Find the ChatGPT tab to read: the active tab if it is ChatGPT, otherwise the most
  // recently used ChatGPT tab (e.g. when the panel was opened over chrome://extensions).
+ // Copies the ChatGPT page skeleton (no message text) so the developer can support a new layout.
+ async function copyPageStructure(resultId){
+   try{
+     const found=await findChatTab();
+     if(!found||!await ensureContent(found.tab.id)){$(resultId).textContent='Open the ChatGPT tab first.';return;}
+     const r=await chrome.tabs.sendMessage(found.tab.id,{type:'ALS_DIAG'});
+     await navigator.clipboard.writeText(r?.text||'');
+     $(resultId).textContent='✓ Copied. It contains no message text, only the page layout. Paste it to the AI LimitScope developer.';
+   }catch(_){$(resultId).textContent='Couldn’t copy the page structure.';}
+ }
  async function findChatTab(){
    const [active]=await chrome.tabs.query({active:true,currentWindow:true});
    if(active?.id&&active.url?.startsWith('https://chatgpt.com/'))return {tab:active,fallback:false};
@@ -364,14 +374,14 @@
    return {latest:summary.available?summary.latest:null,reader:model.reader,learning};
  }
  async function buildPlan(){
-   $('planBtn').disabled=true;$('planResult').textContent='Reading the chat…';
+   $('planBtn').disabled=true;$('planResult').textContent='Reading the chat…';$('planDiagBtn').hidden=true;
    try{
      const reply=await currentChatContext('ALS_CONTEXT_ON_DEMAND');
      if(reply?.error){$('planSummary').hidden=true;$('planTextDetails').hidden=true;$('planCopyBtn').hidden=true;
        $('planResult').textContent=reply.error;return;}
      const result=C.saveLimitPlan(reply,scopeUsageContext());
      if(!result.ok){$('planSummary').hidden=true;$('planTextDetails').hidden=true;$('planCopyBtn').hidden=true;
-       $('planResult').textContent=result.reason;return;}
+       $('planResult').textContent=result.reason;$('planDiagBtn').hidden=!/could not recover/i.test(result.reason||'');return;}
      showContextResult('planSummary',result);
      $('planPreview').value=result.text;$('planTextDetails').hidden=false;$('planCopyBtn').hidden=false;
      $('planResult').textContent=(result.partialContext?'Partial: your original request wasn’t visible. Check before using.':'')+(reply.readFromInactiveTab?' Read from your last ChatGPT tab.':'');
@@ -379,7 +389,7 @@
    finally{$('planBtn').disabled=false;}
  }
  async function buildCheckpoint(){
-   $('checkpointBtn').disabled=true;$('checkpointResult').textContent='Reading the chat…';
+   $('checkpointBtn').disabled=true;$('checkpointResult').textContent='Reading the chat…';$('checkpointDiagBtn').hidden=true;
    try{
      const reply=await currentChatContext('ALS_CONTEXT_ON_DEMAND');
      if(reply?.error){$('checkpointSummary').hidden=true;$('checkpointTextDetails').hidden=true;
@@ -388,7 +398,7 @@
      const result=C.checkpoint(reply,scopeUsageContext());
      if(!result.ok){$('checkpointSummary').hidden=true;$('checkpointTextDetails').hidden=true;
        $('checkpointCopyBtn').hidden=true;$('checkpointSaveEditsBtn').hidden=true;
-       $('checkpointResult').textContent=result.reason;return;}
+       $('checkpointResult').textContent=result.reason;$('checkpointDiagBtn').hidden=!/could not recover/i.test(result.reason||'');return;}
      showContextResult('checkpointSummary',result,true);
      $('checkpointPreview').value=result.text;$('checkpointTextDetails').hidden=false;
      $('checkpointCopyBtn').hidden=false;$('checkpointSaveEditsBtn').hidden=false;
@@ -595,8 +605,15 @@
 
  // ---- Lighter model for the next message ----
  async function switchLighter(btnId,resultId){
-   if(!confirm('Switch ChatGPT to a lighter model or lower effort for your next message or Work task?\n\nWhat is running now is not affected. You can switch back in ChatGPT’s model menu.'))return;
-   const btn=$(btnId);btn.dataset.busy='1';btn.disabled=true;$(resultId).textContent='Opening ChatGPT’s model menu…';
+   const btn=$(btnId);
+   // Confirm inside the button (no browser dialog): first click asks, a second click within 5 s switches.
+   if(!btn.dataset.armed){
+     btn.dataset.armed='1';btn.textContent='Click again to switch';
+     $(resultId).textContent='Lowers the model or effort for your next message. A running task is not affected; you can switch back in ChatGPT.';
+     setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;$(resultId).textContent='';render();}},5000);
+     return;
+   }
+   delete btn.dataset.armed;btn.dataset.busy='1';btn.disabled=true;$(resultId).textContent='Opening ChatGPT’s model menu…';
    try{
      const found=await findChatTab();
      if(!found){$(resultId).textContent='Open a ChatGPT tab first.';return;}
@@ -606,6 +623,8 @@
    }catch(_){$(resultId).textContent='Couldn’t switch. Pick a lighter model in ChatGPT’s menu.';}
    finally{delete btn.dataset.busy;btn.disabled=false;render();}
  }
+ $('planDiagBtn').addEventListener('click',()=>copyPageStructure('planResult'));
+ $('checkpointDiagBtn').addEventListener('click',()=>copyPageStructure('checkpointResult'));
  $('lighterModelBtn').addEventListener('click',()=>switchLighter('lighterModelBtn','lighterModelResult'));
  $('lighterModelBtn2').addEventListener('click',()=>switchLighter('lighterModelBtn2','lighterModelResult2'));
 

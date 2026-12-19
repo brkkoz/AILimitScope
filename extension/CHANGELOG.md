@@ -5,6 +5,8 @@
 - The Tools card no longer looks idle: it always says why it is or isn't suggesting a switch ("normal chat barely uses your limit", "you're already on the most economical setting", or the saving), and "Switch anyway" stays available.
 - **Work's effort slider.** The "6.2 Sol High" style button in Work is now recognized, each effort level (Low, Medium, High, Extra High, Max) is learned separately, and the switch moves the effort slider to the left (down to the level that saved the most, or one step). Only a slider opened by that click is touched.
 - The Work button ("6.3 Astra Max") is found even when it sits outside the message box, and the card names your current setting. ChatGPT now has one screen for chat and Work, so the old "normal chat" wording is gone.
+- Switching asks inside the button ("Click again to switch") instead of a browser dialog, and the card refreshes the setting's name right after a switch.
+- When Plan or Checkpoint can't read the conversation, a "Copy page structure (no message text)" button copies the page layout so support for a new ChatGPT layout can be added.
 - Suggestions use the name shown in ChatGPT's picker (for example "GPT-6.2 Sol Low" in Work) instead of a generic "Instant".
 
 # AI LimitScope v1.8.0

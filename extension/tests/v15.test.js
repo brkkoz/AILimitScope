@@ -213,3 +213,14 @@ test('v1.8.1: Work pill is found page-wide only when its whole text is "<version
   for(const ok of ['6.3 Astra Max','6.2 Sol High','GPT-6.2 Sol Low','Select model'])assert.ok(re.test(ok),ok);
   for(const no of ['6.3 Astra','Upgrade to Max','Share','Etsy satış hataları analizi','2 new messages high'])assert.ok(!re.test(no),no);
 });
+test('v1.8.1: switching asks inside the button, never with a browser dialog',()=>{
+  const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
+  const fn=js.slice(js.indexOf('async function switchLighter'),js.indexOf("$('lighterModelBtn').addEventListener"));
+  assert.doesNotMatch(fn,/confirm\(/);assert.match(fn,/Click again to switch/);
+});
+test('v1.8.1: page-structure diagnostics never include message text',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  const fn=c.slice(c.indexOf('function pageStructure'),c.indexOf("chrome.runtime.onMessage.addListener"));
+  assert.doesNotMatch(fn,/textContent|innerHTML|outerHTML|\.value\b|href/,'no text or links');
+  assert.match(fn,/innerText\|\|''\)\.length/,'only text lengths');
+});
