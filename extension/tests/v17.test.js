@@ -144,7 +144,7 @@ test('clicking the badge opens the full panel in a small window next to it',asyn
 
 test('static: manifest, panel and Windows helper agree',()=>{
   const m=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
-  assert.match(m.version,/^1\.[789]\./);assert.ok(m.permissions.includes('nativeMessaging'));
+  assert.match(m.version,/^1\.([789]|10)\./);assert.ok(m.permissions.includes('nativeMessaging'));
   assert.ok(m.permissions.includes('downloads')&&m.permissions.includes('downloads.open'),'one-click helper install');
   const html=fs.readFileSync(path.join(root,'panel.html'),'utf8');
   const cs=fs.readFileSync(path.join(helper,'src','LimitScopeDock.cs'),'utf8');

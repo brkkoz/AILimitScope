@@ -365,20 +365,29 @@
  // own setting once the limit is comfortable again (e.g. after the reset). Never while a reply runs
  // or while the user is typing, and never sends anything.
  async function finishTick(afterReply=false){
-   if(!finish?.on||finishBusy||isResponding()||getDraft())return;
+   let override=null;try{override=(await chrome.storage.local.get('alsTaskOverrideV110')).alsTaskOverrideV110;}catch(_){}
+   if(override&&now()-override.at>36*3600000)override=null;
+   // "Finish the task" (the user's rule, or chosen from Telegram) also covers the steps after the first one.
+   const wantsFinish=override?override.mode==='finish':settings.autoEfficiency!==false;
+   if((!finish?.on&&!wantsFinish)||override?.mode==='continue'||override?.mode==='stop'||finishBusy||isResponding()||getDraft())return;
    if(!afterReply&&now()-lastFinishTick<60000)return;
    lastFinishTick=now();
    const L=freshLatest();if(!L)return;
    const a5=Number.isFinite(settings.fiveThreshold)?settings.fiveThreshold:20,a7=Number.isFinite(settings.weekThreshold)?settings.weekThreshold:10;
    finishBusy=true;
    try{
-     if(L.five>=a5+15&&L.week>=a7+5&&now()-finish.at>60000){
+     if(finish?.on&&L.five>=a5+15&&L.week>=a7+5&&now()-finish.at>60000){
        const r=await raiseEffort(finish.originalTier,finish.originalLabel);
        finish={...finish,on:false,endedAt:now(),note:r?.ok?'restored':'restore-failed',label:r?.to||finish.label,reason:r?.reason||''};
        await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';
      }else if(afterReply&&(L.five<=a5||L.week<=a7)&&now()-(finish.lastStepAt||0)>120000){
+       const fromLabel=currentModelLabel(),fromTier=currentTier();
        const r=await switchToLighterModel(null);
-       if(r?.ok){finish={...finish,lastStepAt:now(),label:r.to||finish.label,steps:(finish.steps||0)+1,note:'stepped'};await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';}
+       if(r?.ok){
+         finish=finish?.on?{...finish,lastStepAt:now(),label:r.to||finish.label,steps:(finish.steps||0)+1,note:'stepped'}:
+           {on:true,at:now(),lastStepAt:now(),conversation:getConversation(),originalLabel:fromLabel,originalTier:fromTier,label:r.to||'',steps:1,note:'stepped'};
+         await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';
+       }
      }
    }catch(_){}finally{finishBusy=false;}
  }
@@ -620,6 +629,11 @@
    if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
    if(message?.type==='ALS_PING'){reply({ok:true,conversation:getConversation()});return;}
    if(message?.type==='ALS_PASTE_PROMPT'){reply(pastePrompt(message.text));return;}
+   if(message?.type==='ALS_STOP_REPLY'){ // from the user's Telegram "Stop": ChatGPT's own stop button, nothing else
+     const b=[...document.querySelectorAll('button[aria-label],button[data-testid]')].find(x=>{const v=((x.getAttribute('aria-label')||'')+' '+(x.getAttribute('data-testid')||'')).toLowerCase().trim();
+       return STOP_RE.test(v)||(/^(stop|durdur)\b/.test(v)&&!!x.closest('form,[data-testid*="composer" i]'));});
+     if(b){pressButton(b);reply({stopped:true});}else reply({stopped:false});return;
+   }
    if(message?.type==='ALS_CLICK_CONTINUE'){clickContinue(message.wait||15000).then(reply,e=>reply({ok:false,reason:String(e?.message||e).slice(0,120)}));return true;}
    if(message?.type==='ALS_SWITCH_MODEL'){
      switchToLighterModel(['light','standard','thinking','pro'].includes(message.tier)?message.tier:null).then(reply,error=>reply({ok:false,reason:String(error?.message||error).slice(0,160)}));

@@ -188,3 +188,8 @@ html.popup body{width:390px;max-height:600px;overflow-y:auto}
 
 .check-row{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:11px;color:var(--muted,#9aa6b8);cursor:pointer}
 .check-row input{accent-color:#7c6cf0}
+.onboard{border:1px solid #7c6cf0}.onboard h2{margin:0 0 8px;font-size:14px}
+.choice{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:9px;cursor:pointer;margin-bottom:4px;background:rgba(255,255,255,.03)}
+.choice input{margin-top:3px;accent-color:#7c6cf0}.choice b{display:block;font-size:12px}.choice small{display:block;font-size:11px;opacity:.75;line-height:1.35}
+.choice.small{padding:5px 8px;margin:0}.policy-row{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}
+.away-card .away-log{margin:0;padding-left:16px;font-size:12px;line-height:1.5}

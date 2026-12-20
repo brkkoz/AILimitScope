@@ -312,6 +312,18 @@ test('v1.9: the app keeps the user above their own limits by itself; info is one
   assert.match(c,/settings\.autoEfficiency!==false/);
   assert.doesNotMatch(c,/alarms:settings\.lowLimitAlerts/,'limits apply even with notifications off');
   const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
-  assert.match(html,/<h2>My limits<\/h2>/);assert.match(html,/id="autoEfficiencyToggle" checked/);
+  assert.match(html,/<h2>My limits<\/h2>/);assert.match(html,/name="policy" value="finish"/);
   assert.doesNotMatch(html,/autoContinueToggle/,'no switch for continuing after reset');
+});
+
+test('v1.10: a first-run question sets the rule and limits once; clutter is retired out of sight',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
+  const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
+  assert.match(html,/id="onboardCard" hidden/);
+  for(const v of ['finish','continue','ask'])assert.match(html,new RegExp(`name="obPolicy" value="${v}"`));
+  assert.match(js,/onboarded:true/);assert.match(js,/autoEfficiency:policy==='finish',autoContinue:policy!=='ask'/);
+  const retired=html.slice(html.indexOf('id="retired" hidden'));
+  for(const id of ['fitSection','planCard','checkpointBtn','autoUsageToggle','autoResumeToggle','learningSummary','riskUsefulBtn'])
+    assert.ok(retired.includes(`id="${id}"`),id+' is retired');
+  assert.match(html,/id="awayCard" hidden/);
 });

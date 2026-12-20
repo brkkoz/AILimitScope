@@ -3,7 +3,7 @@
  if(!chrome.sidePanel)document.documentElement.classList.add('popup'); // Safari: toolbar popup
  const E=globalThis.AILimitScopeEngine,I=globalThis.AILimitScopeIntelligence,C=globalThis.AILimitScopeContextPlanner,$=id=>document.getElementById(id);
  let lastSaving=null; // last lighter-model suggestion, used by the switch button
- const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18','alsFinishModeV18'];
+ const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18','alsFinishModeV18','alsAwayV110'];
  let checkpointIdToEdit=null;
  let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
  const percent=n=>E.isPct(n)?`${Number(n.toFixed(1))}%`:'—';
@@ -83,7 +83,7 @@
    const all=await chrome.storage.local.get(KEYS);
    model.readings=Array.isArray(all.alsUsageV04?.readings)?all.alsUsageV04.readings:[];
    model.live=all.alsUsageV04?.live&&Number.isFinite(all.alsUsageV04.live.at)?all.alsUsageV04.live:null;
-   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.labels=all.alsModelLabelsV18||null;model.finish=all.alsFinishModeV18||null;model.resume=all.alsResumeV15||null;
+   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.labels=all.alsModelLabelsV18||null;model.finish=all.alsFinishModeV18||null;model.away=all.alsAwayV110||null;model.resume=all.alsResumeV15||null;
    model.events=Array.isArray(all.alsTaskSignalsV10)?all.alsTaskSignalsV10:[];
    model.checkpoints=Array.isArray(all.alsCheckpointsV10)?all.alsCheckpointsV10:[];
    model.feedback=Array.isArray(all.alsRiskFeedbackV10)?all.alsRiskFeedbackV10:[];
@@ -273,21 +273,54 @@
    $('notificationsToggle').checked=model.settings.notifications!==false;
    $('widgetToggle').checked=model.settings.showWidget!==false;
    $('fitToggle').checked=model.settings.showFit!==false;
-   $('autoEfficiencyToggle').checked=model.settings.autoEfficiency!==false;
+   const pol=policyOf(model.settings);
+   for(const r of document.querySelectorAll('input[name="policy"]'))r.checked=r.value===pol;
+   renderOnboard();renderAway();
    $('lowLimitAlertsToggle').checked=model.settings.lowLimitAlerts!==false;
    if(document.activeElement!==$('fiveThreshold'))$('fiveThreshold').value=String(model.settings.fiveThreshold??20);
    if(document.activeElement!==$('weekThreshold'))$('weekThreshold').value=String(model.settings.weekThreshold??10);
-   $('fiveThreshold').disabled=$('weekThreshold').disabled=model.settings.lowLimitAlerts===false;
    renderOfflineSchedule();
    if(currentTab==='insights')graph(shownReadings());
  }
+ // ---- v1.10 Rule (decided once), onboarding and the "while you were away" summary ----
+ const policyOf=s=>['finish','continue','ask'].includes(s?.policy)?s.policy:s?.autoEfficiency===false?(s?.autoContinue===false?'ask':'continue'):'finish';
+ const policyFlags=policy=>({policy,autoEfficiency:policy==='finish',autoContinue:policy!=='ask'});
+ const OB_TR=/^tr/i.test(navigator.language||'');
+ if(OB_TR){
+   const tx={obTitle:'Limitin yetmezse ne yapayım?',obFinish:'Görevi bitir (önerilen)',obFinishSub:'Gerekirse seviyeyi düşürürüm; limit biterse sıfırlanınca devam ettiririm. Sonra kendi ayarına dönerim.',
+     obCont:'Sadece devam ettir',obContSub:'Seviyeye dokunmam; sıfırlanınca devam ettiririm.',obAsk:'Bana sor',obAskSub:'Kendim bir şey yapmam; sana hatırlatırım.',
+     obLimitsLead:'Şunun altına düşmeyeyim:',obNote:'Sen yokken Chrome açık kalmalı. Telegram bağlarsan telefondan da yönlendirebilirsin.',obSave:'Tamam',awayTitle:'Sen yokken'};
+   for(const [id,t] of Object.entries(tx)){const el=$(id);if(el)el.textContent=t;}
+   $('obWeekLabel').firstChild.textContent='Haftalık ';$('obFiveLabel').firstChild.textContent='5 saatlik ';
+ }
+ function renderOnboard(){
+   const show=!model.settings.onboarded;$('onboardCard').hidden=!show;
+   if(show&&document.activeElement!==$('obFive')&&document.activeElement!==$('obWeek')){
+     $('obFive').value=String(model.settings.fiveThreshold??20);$('obWeek').value=String(model.settings.weekThreshold??10);
+   }
+ }
+ $('obSave').addEventListener('click',async()=>{
+   const clamp=v=>Math.max(0,Math.min(100,Number.isFinite(Number(v))?Math.round(Number(v)):0));
+   const policy=document.querySelector('input[name="obPolicy"]:checked')?.value||'finish';
+   const cur=(await chrome.storage.local.get('alsSettingsV04')).alsSettingsV04||{};
+   await chrome.storage.local.set({alsSettingsV04:{...cur,...policyFlags(policy),onboarded:true,fiveThreshold:clamp($('obFive').value),weekThreshold:clamp($('obWeek').value)}});
+   await load();
+ });
+ function renderAway(){
+   const sum=model.away?.lastSummary;let closed=0;try{closed=Number(localStorage.getItem('alsAwayClosed')||0);}catch(_){}
+   const show=!!sum?.log?.length&&Date.now()-sum.at<24*3600000&&sum.at>closed;
+   $('awayCard').hidden=!show;if(!show)return;
+   $('awayLog').replaceChildren(...sum.log.map(x=>{const li=document.createElement('li');
+     li.textContent=`${new Date(x.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${x.text}`;return li;}));
+ }
+ $('awayClose').addEventListener('click',()=>{try{localStorage.setItem('alsAwayClosed',String(model.away?.lastSummary?.at||Date.now()));}catch(_){}$('awayCard').hidden=true;});
  async function saveSettings(){
    const clampThreshold=v=>Math.max(0,Math.min(100,Number.isFinite(Number(v))?Math.round(Number(v)):0));
    const previous=model.settings;
    const settings={...previous,notifications:$('notificationsToggle').checked,
      lowLimitAlerts:$('lowLimitAlertsToggle').checked,
      fiveThreshold:previous.fiveThreshold??20,weekThreshold:previous.weekThreshold??10,
-     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,autoEfficiency:$('autoEfficiencyToggle').checked,autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
+     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,...policyFlags(document.querySelector('input[name="policy"]:checked')?.value||policyOf(previous)),autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
    // Turning Desktop mode on brings a hidden badge back.
    if(settings.desktopMode&&!previous.desktopMode)settings.dockBadge=true;
    await chrome.storage.local.set({alsSettingsV04:settings});model.settings=settings;
@@ -458,7 +491,7 @@
  $('notificationsToggle').addEventListener('change',saveSettings);
  $('widgetToggle').addEventListener('change',saveSettings);
  $('fitToggle').addEventListener('change',saveSettings);
- $('autoEfficiencyToggle').addEventListener('change',saveSettings);
+ for(const r of document.querySelectorAll('input[name="policy"]'))r.addEventListener('change',saveSettings);
  $('autoResumeToggle').addEventListener('change',saveSettings);
  $('desktopModeToggle').addEventListener('change',saveSettings);
  // ---- Badge on the ChatGPT app (v1.7, Windows helper) ----
@@ -660,7 +693,7 @@
    $('telegramSetup').hidden=connected;$('telegramConnected').hidden=!connected;
    const on=connected&&cfg.enabled;
    setPill('telegramPill',on?'On':connected?'Paused':'Off',on?'normal':'neutral');
-   $('telegramSub').textContent=connected?`Alerts go to ${cfg.chatName||'chat '+cfg.chatId}`:'Alerts on your phone';
+   $('telegramSub').textContent=connected?`Alerts and buttons go to ${cfg.chatName||'chat '+cfg.chatId} · send /status anytime`:'Alerts and buttons to steer tasks from your phone';
    updateTelegramSteps();
  }
  async function telegramPermission(){

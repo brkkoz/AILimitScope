@@ -1,3 +1,20 @@
+# AI LimitScope v1.10.0
+
+Decide once; it acts while you are away and tells you what happened.
+
+## Added
+- **One question at first start.** "If your limit runs short, what should I do?" — Finish the task (recommended) · Only continue · Ask me — plus your limits. Asked once; changeable in Settings or from Telegram.
+- **Away mode.** When there has been no keyboard or mouse for 5 minutes, or the screen is locked, nothing is asked on screen: your rule applies. With "Finish the task" the level is also lowered after a reply when the limit got tight.
+- **"While you were away" summary** on return (notification, Telegram and the Overview): limit ran out, continued at reset, level changed and back, reply finished.
+- **Telegram buttons.** Low-limit and limit-out messages come with ✅ Finish the task · ▶ Leave it, continue · ⏸ Stop · 📊 Status. Send /status anytime; ⚙ Rule changes the default. Only your own chat is obeyed, only from this fixed menu; no free text ever reaches ChatGPT. If you don't answer, your rule applies.
+- New permission: idle (to tell whether you are at the computer).
+
+## Removed (less clutter)
+- The Tools tab: Checkpoint (copy/paste) and Save Limit plan. Continue-after-reset and Efficient use status moved to Overview.
+- Overview "Next prompt" card (the same line is on the ChatGPT page) and the Plan tile.
+- Insights "Current task" (signals, feedback buttons) and "Learning" (sample counts, error rates).
+- Settings switches "Automatic usage monitoring", "Auto-save chat" and "Keep me above my limits": replaced by the single rule.
+
 # AI LimitScope v1.9.0
 
 The app handles efficient use; the user only sets their limits.

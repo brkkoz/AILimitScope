@@ -9,10 +9,10 @@ test('every element panel.js looks up exists in panel.html',()=>{
   const missing=ids.filter(id=>!html.includes(`id="${id}"`));
   assert.deepEqual(missing,[]);
 });
-test('panel has four tabs with matching pages',()=>{
+test('panel has three tabs with matching pages (Tools retired in v1.10)',()=>{
   const tabs=[...html.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]);
   const pages=[...html.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]);
-  assert.deepEqual(tabs,['overview','insights','tools','settings']);
+  assert.deepEqual(tabs,['overview','insights','settings']);
   assert.deepEqual(pages,tabs);
 });
 test('no email or WhatsApp channel remains in the panel',()=>{
