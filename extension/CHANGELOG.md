@@ -2,6 +2,12 @@
 
 Decide once; it acts while you are away and tells you what happened.
 
+## 1.11.0
+- New **Limits** tab (Overview · Insights · Limits · Settings) holds the rule and thresholds.
+- Save now shows a clear saved state: the button turns green ("✓ Saved") and a banner states the active rule. Edits are kept until saved, and a background refresh no longer overwrites them.
+- "Computer-off alerts" is renamed "Alerts while the computer is off", explained in one sentence, marked Optional, collapsed, and only shown once Telegram is connected.
+- The setup guide is a proper page (Turkish/English) with copy buttons for the code, the Telegram values, a generated secret and the schedule. It replaces the raw Markdown file that showed broken characters.
+
 ## Added
 - **One question at first start.** "If your limit runs short, what should I do?" — Finish the task (recommended) · Only continue · Ask me — plus your limits. Asked once; changeable in Settings or from Telegram.
 - **Away mode.** When there has been no keyboard or mouse for 5 minutes, or the screen is locked, nothing is asked on screen: your rule applies. With "Finish the task" the level is also lowered after a reply when the limit got tight.

@@ -5,7 +5,8 @@
  let lastSaving=null; // last lighter-model suggestion, used by the switch button
  const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18','alsFinishModeV18','alsAwayV110'];
  let checkpointIdToEdit=null;
- let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
+ let limitsDirty=false;
+let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
  const percent=n=>E.isPct(n)?`${Number(n.toFixed(1))}%`:'—';
  const ageLabel=at=>{if(!at)return'never';const mins=Math.floor((Date.now()-at)/60000);return mins<1?'just now':mins<60?`${mins}m ago`:`${Math.floor(mins/60)}h ago`;};
  const range=n=>Number.isFinite(n)?(n<60?`~${Math.round(n)} min`:`~${Math.floor(n/60)}h ${Math.round(n%60)}m`):'—';
@@ -270,15 +271,10 @@
    $('desktopSub').textContent=desk?(summary.available?'Reading your limits in the background':'Opening a background ChatGPT tab…'):'Limits are per account, so the app\u2019s usage shows here too';
    renderDock();
    $('autoUsageToggle').checked=model.settings.autoUsage!==false;
-   $('notificationsToggle').checked=model.settings.notifications!==false;
    $('widgetToggle').checked=model.settings.showWidget!==false;
    $('fitToggle').checked=model.settings.showFit!==false;
-   const pol=policyOf(model.settings);
-   for(const r of document.querySelectorAll('input[name="policy"]'))r.checked=r.value===pol;
    renderOnboard();renderAway();
-   $('lowLimitAlertsToggle').checked=model.settings.lowLimitAlerts!==false;
-   if(document.activeElement!==$('fiveThreshold'))$('fiveThreshold').value=String(model.settings.fiveThreshold??20);
-   if(document.activeElement!==$('weekThreshold'))$('weekThreshold').value=String(model.settings.weekThreshold??10);
+   if(!limitsDirty)fillLimits();
    renderOfflineSchedule();
    if(currentTab==='insights')graph(shownReadings());
  }
@@ -317,14 +313,12 @@
  async function saveSettings(){
    const clampThreshold=v=>Math.max(0,Math.min(100,Number.isFinite(Number(v))?Math.round(Number(v)):0));
    const previous=model.settings;
-   const settings={...previous,notifications:$('notificationsToggle').checked,
-     lowLimitAlerts:$('lowLimitAlertsToggle').checked,
-     fiveThreshold:previous.fiveThreshold??20,weekThreshold:previous.weekThreshold??10,
-     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,...policyFlags(document.querySelector('input[name="policy"]:checked')?.value||policyOf(previous)),autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
+   // The Limits tab saves itself with its own Save button; these are only the General switches.
+   const settings={...previous,
+     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
    // Turning Desktop mode on brings a hidden badge back.
    if(settings.desktopMode&&!previous.desktopMode)settings.dockBadge=true;
    await chrome.storage.local.set({alsSettingsV04:settings});model.settings=settings;
-   $('thresholdSaved').textContent='';
    if(previous.lowLimitAlerts!==settings.lowLimitAlerts&&settings.lowLimitAlerts)
      chrome.runtime.sendMessage({type:'ALS_REEVALUATE_ALERTS'}).catch(()=>{});
    if(!!previous.desktopMode!==!!settings.desktopMode&&settings.desktopMode){
@@ -488,10 +482,8 @@
  $('riskFalseBtn').addEventListener('click',()=>recordRiskFeedback('false-alarm').catch(console.warn));
  $('riskLateBtn').addEventListener('click',()=>recordRiskFeedback('late').catch(console.warn));
  $('autoUsageToggle').addEventListener('change',saveSettings);
- $('notificationsToggle').addEventListener('change',saveSettings);
  $('widgetToggle').addEventListener('change',saveSettings);
  $('fitToggle').addEventListener('change',saveSettings);
- for(const r of document.querySelectorAll('input[name="policy"]'))r.addEventListener('change',saveSettings);
  $('autoResumeToggle').addEventListener('change',saveSettings);
  $('desktopModeToggle').addEventListener('change',saveSettings);
  // ---- Badge on the ChatGPT app (v1.7, Windows helper) ----
@@ -593,19 +585,43 @@
      $('desktopStatus').textContent=r.reused?'Mini window is already open.':'Mini window opened. Press “Keep on top” in it to show it above the ChatGPT app.';}
    catch(_){$('desktopStatus').textContent='Couldn\u2019t open the mini window.';}
  });
- $('lowLimitAlertsToggle').addEventListener('change',saveSettings);
+ // ---- Limits tab: one Save button with a clear "saved" state ----
+ const POLICY_NAME={finish:'Finish the task',continue:'Only continue',ask:'Ask me'};
+ function fillLimits(){
+   const st=model.settings,pol=policyOf(st);
+   for(const r of document.querySelectorAll('input[name="policy"]'))r.checked=r.value===pol;
+   $('notificationsToggle').checked=st.notifications!==false;
+   $('lowLimitAlertsToggle').checked=st.lowLimitAlerts!==false;
+   $('fiveThreshold').value=String(st.fiveThreshold??20);$('weekThreshold').value=String(st.weekThreshold??10);
+ }
+ function savedLine(st){
+   return `Active rule: ${POLICY_NAME[policyOf(st)]} · keeps 5-hour above ${st.fiveThreshold??20}% and weekly above ${st.weekThreshold??10}%.`;
+ }
+ let savedTimer=0;
+ function markLimitsDirty(){
+   limitsDirty=true;clearTimeout(savedTimer);
+   const b=$('saveAlertsBtn');b.classList.remove('saved');b.classList.add('dirty');b.textContent='Save changes';
+   $('thresholdSaved').hidden=true;
+ }
+ for(const id of ['fiveThreshold','weekThreshold'])$(id).addEventListener('input',markLimitsDirty);
+ for(const el of [$('notificationsToggle'),$('lowLimitAlertsToggle'),...document.querySelectorAll('input[name="policy"]')])el.addEventListener('change',markLimitsDirty);
  $('saveAlertsBtn').addEventListener('click',async()=>{
    const clampValue=v=>Math.min(100,Math.max(0,Number.isFinite(Number(v))?Math.round(Number(v)):0));
-   model.settings={...model.settings,fiveThreshold:clampValue($('fiveThreshold').value),
-     weekThreshold:clampValue($('weekThreshold').value)};
-   try{await chrome.storage.local.set({alsSettingsV04:model.settings});
-     $('thresholdSaved').textContent='✓ Saved';
+   const previous=model.settings;
+   const next={...previous,...policyFlags(document.querySelector('input[name="policy"]:checked')?.value||policyOf(previous)),
+     notifications:$('notificationsToggle').checked,lowLimitAlerts:$('lowLimitAlertsToggle').checked,
+     fiveThreshold:clampValue($('fiveThreshold').value),weekThreshold:clampValue($('weekThreshold').value)};
+   const b=$('saveAlertsBtn'),banner=$('thresholdSaved');
+   try{await chrome.storage.local.set({alsSettingsV04:next});model.settings=next;limitsDirty=false;fillLimits();
+     b.classList.remove('dirty');b.classList.add('saved');b.textContent='✓ Saved';
+     banner.className='saved-banner ok';banner.textContent=savedLine(next);banner.hidden=false;
+     clearTimeout(savedTimer);savedTimer=setTimeout(()=>{b.classList.remove('saved');b.textContent='Save';},2500);
      // Apply new thresholds to the latest fresh reading right away.
      chrome.runtime.sendMessage({type:'ALS_REEVALUATE_ALERTS'}).catch(()=>{});}
-   catch(_){$('thresholdSaved').textContent='Could not save alert preferences.';}
+   catch(_){banner.className='saved-banner bad';banner.textContent='Couldn’t save. Try again.';banner.hidden=false;}
  });
 
- $('exportBtn').addEventListener('click',async()=>{const all=await chrome.storage.local.get(null);delete all.alsTelegramV12;delete all.alsOfflineV13;exportData(all);});
+ $('exportBtn').addEventListener('click',async()=>{const all=await chrome.storage.local.get(null);delete all.alsTelegramV12;delete all.alsOfflineV13;delete all.alsOfflineDraftV111;exportData(all);});
  $('clearBtn').addEventListener('click',async()=>{
    if(!confirm('Delete AI LimitScope observations, task metadata, notification history, and old v0.2 saved data on this device?'))return;
    await chrome.storage.local.remove(['alsUsageV04','alsActivityV04','alsLastNotificationV04','alsDraftV04','alsReaderV05','alsArchivedUsageV04','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','pgStateV2','alsVisibleActivity','alsScopeArchiveV15','alsResumeV15']);
@@ -615,7 +631,7 @@
  chrome.storage.onChanged.addListener((change,area)=>{
    if(area==='local'&&KEYS.some(key=>!!change[key]))load().catch(console.warn);
    if(area==='local'&&change.alsTelegramV12)loadTelegram().catch(console.warn);
-   if(area==='local'&&change.alsOfflineV13)loadOffline().catch(console.warn);
+   if(area==='local'&&(change.alsOfflineV13||change.alsOfflineDraftV111))loadOffline().catch(console.warn);
  });
  // ---- Tabs ----
  let currentTab='overview';
@@ -695,6 +711,7 @@
    setPill('telegramPill',on?'On':connected?'Paused':'Off',on?'normal':'neutral');
    $('telegramSub').textContent=connected?`Alerts and buttons go to ${cfg.chatName||'chat '+cfg.chatId} · send /status anytime`:'Alerts and buttons to steer tasks from your phone';
    updateTelegramSteps();
+   showOfflineCard(connected);
  }
  async function telegramPermission(){
    // request() resolves true at once when already granted; calling it first keeps the click gesture.
@@ -745,7 +762,10 @@
  });
 
  // ---- Computer-off alerts (user's Cloudflare Worker) ----
- const OFF='alsOfflineV13';
+ const OFF='alsOfflineV13',OFF_DRAFT='alsOfflineDraftV111';
+ // Only useful once Telegram works (it sends through the same bot), so it stays out of sight until then.
+ function showOfflineCard(tgConnected){const card=$('offlineCard');if(!card)return;
+   const configured=urlOk($('offlineUrl').value.trim());card.hidden=!(tgConnected||configured);}
  const urlOk=u=>/^https:\/\/[\w.-]+\.workers\.dev\/?$/.test(u);
  const scheduleLabels={'reset-five':'5-hour reset','reset-week':'Weekly reset','deplete-five':'5-hour may run out','deplete-week':'Weekly may run out','went-offline':'If you go offline'};
  function renderOfflineSchedule(){
@@ -760,20 +780,22 @@
    list.hidden=!next.length;
  }
  async function loadOffline(){
-   const cfg=(await chrome.storage.local.get(OFF))[OFF]||{};
+   const got=await chrome.storage.local.get([OFF,OFF_DRAFT,TG]);const cfg=got[OFF]||{};
    const connected=urlOk(cfg.url||'')&&(cfg.secret||'').length>=16;
-   $('offlineUrl').value=cfg.url||'';$('offlineSecret').value=cfg.secret||'';$('offlineToggle').checked=!!cfg.enabled;
+   const tg=got[TG]||{};showOfflineCard(tokenOk(tg.botToken||'')&&chatOk(String(tg.chatId||'')));
+   $('offlineUrl').value=cfg.url||'';$('offlineSecret').value=cfg.secret||got[OFF_DRAFT]?.secret||'';$('offlineToggle').checked=!!cfg.enabled;
    $('offlineSetup').hidden=connected;$('offlineConnected').hidden=!connected;
    const on=connected&&cfg.enabled;
    setPill('offlinePill',on?'On':connected?'Paused':'Off',on?'normal':'neutral');
-   $('offlineSub').textContent=on?'Upcoming alerts:':'Resets & run-out warnings via Telegram';
+   $('offlineSub').textContent=on?'On · upcoming alerts:':'Telegram still tells you when a limit resets';
+   $('offlineExplain').hidden=connected;
    markSteps($('offlineCard'),[connected||urlOk($('offlineUrl').value.trim()),urlOk($('offlineUrl').value.trim()),$('offlineSecret').value.trim().length>=16]);
    renderOfflineSchedule();
  }
  $('offlineUrl').addEventListener('input',()=>loadOfflineSteps());
  $('offlineSecret').addEventListener('input',()=>loadOfflineSteps());
  function loadOfflineSteps(){markSteps($('offlineCard'),[urlOk($('offlineUrl').value.trim()),urlOk($('offlineUrl').value.trim()),$('offlineSecret').value.trim().length>=16]);}
- $('offlineGuideBtn').addEventListener('click',()=>chrome.tabs.create({url:chrome.runtime.getURL('offline-worker/SETUP.md')}).catch(()=>{}));
+ $('offlineGuideBtn').addEventListener('click',()=>chrome.tabs.create({url:chrome.runtime.getURL('offline-worker/guide.html')}).catch(()=>{}));
  $('offlineGenBtn').addEventListener('click',()=>{
    const bytes=crypto.getRandomValues(new Uint8Array(24));
    $('offlineSecret').value=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');$('offlineSecret').type='text';

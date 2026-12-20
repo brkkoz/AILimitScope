@@ -193,3 +193,18 @@ html.popup body{width:390px;max-height:600px;overflow-y:auto}
 .choice input{margin-top:3px;accent-color:#7c6cf0}.choice b{display:block;font-size:12px}.choice small{display:block;font-size:11px;opacity:.75;line-height:1.35}
 .choice.small{padding:5px 8px;margin:0}.policy-row{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}
 .away-card .away-log{margin:0;padding-left:16px;font-size:12px;line-height:1.5}
+/* v1.11 Limits tab: a Save that clearly says it saved */
+button.save-btn{transition:background .2s,box-shadow .2s}
+button.save-btn.dirty{box-shadow:0 0 0 2px #b9a8ff66}
+button.save-btn.saved,button.save-btn.saved:hover{background:#2f9e6b;color:#fff}
+.saved-banner{margin-top:10px;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.4}
+.saved-banner.ok{background:#173a2b;border:1px solid #2f7d58;color:#bff0d6}
+.saved-banner.ok::before{content:"✓ Saved. ";font-weight:700;color:#7ee2ad}
+.saved-banner.bad{background:#3a1b20;border:1px solid #8a3340;color:#ffc9cf}
+/* Optional "computer off" card: closed by default */
+details.optional-card>summary{list-style:none;cursor:pointer}
+details.optional-card>summary::-webkit-details-marker{display:none}
+details.optional-card>summary::after{content:"▸";color:#8b97ab;margin-left:6px;transition:transform .15s}
+details.optional-card[open]>summary::after{transform:rotate(90deg)}
+.opt-tag{font-size:10px;font-weight:600;color:#9fadc2;background:#1d2636;border:1px solid #2c3850;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px}
+.optional-card .explain{font-size:12px;line-height:1.5;color:#c4cede;margin:10px 0 8px}

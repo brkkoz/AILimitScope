@@ -12,7 +12,7 @@ test('every element panel.js looks up exists in panel.html',()=>{
 test('panel has three tabs with matching pages (Tools retired in v1.10)',()=>{
   const tabs=[...html.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]);
   const pages=[...html.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]);
-  assert.deepEqual(tabs,['overview','insights','settings']);
+  assert.deepEqual(tabs,['overview','insights','limits','settings']);
   assert.deepEqual(pages,tabs);
 });
 test('no email or WhatsApp channel remains in the panel',()=>{

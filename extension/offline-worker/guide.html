@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI LimitScope · Alerts while the computer is off</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+ <header>
+  <h1 data-t="title">Alerts while the computer is off</h1>
+  <p class="lead" data-t="lead">Normally AI LimitScope can message you only while your computer and Chrome are on. This free helper runs on Cloudflare and sends the planned Telegram alerts (for example “your 5-hour limit reset”) even after you shut the computer down.</p>
+  <ul class="facts">
+   <li data-t="f1">One-time setup, about 15 minutes, no coding.</li>
+   <li data-t="f2">Free Cloudflare plan is enough.</li>
+   <li data-t="f3">Only alert times and short texts go to the helper. Never your chats, ChatGPT session or passwords.</li>
+  </ul>
+  <p class="warn" id="tgMissing" hidden data-t="tgMissing">Connect Telegram in the AI LimitScope panel first (Settings → Telegram). This helper sends through the same bot.</p>
+ </header>
+
+ <ol class="steps">
+  <li><h2 data-t="s1">Open a free Cloudflare account</h2>
+   <p><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener" class="btn" data-t="s1b">Open Cloudflare</a></p></li>
+
+  <li><h2 data-t="s2">Create the helper</h2>
+   <p data-t="s2p">Go to <b>Workers &amp; Pages → Create → Create Worker</b>. Name it <code>ai-limitscope-offline</code> and press <b>Deploy</b>.</p>
+   <p><button class="btn ghost" data-copy="name" data-t="copyName">Copy the name</button></p></li>
+
+  <li><h2 data-t="s3">Paste the helper code</h2>
+   <p data-t="s3p">Press <b>Edit code</b>, delete everything in the editor, paste the code, then press <b>Deploy</b>.</p>
+   <p><button class="btn" data-copy="code" data-t="copyCode">Copy the code</button></p></li>
+
+  <li><h2 data-t="s4">Add storage</h2>
+   <p data-t="s4p">Left menu <b>Storage &amp; Databases → KV → Create namespace</b>, name it <code>SCHEDULE</code>. Then open your worker → <b>Settings → Bindings → Add → KV namespace</b>: variable name <code>SCHEDULE</code>, namespace <code>SCHEDULE</code>.</p>
+   <p><button class="btn ghost" data-copy="kv">SCHEDULE</button></p></li>
+
+  <li><h2 data-t="s5">Add three secrets</h2>
+   <p data-t="s5p">Worker → <b>Settings → Variables and Secrets → Add</b>, type <b>Secret</b>. Add each name with its value:</p>
+   <table class="secrets">
+    <tr><td><code>TELEGRAM_BOT_TOKEN</code></td><td><button class="btn ghost" data-copy="tokenName" data-t="copyNameShort">Copy name</button> <button class="btn" data-copy="token" data-t="copyValue">Copy value</button></td></tr>
+    <tr><td><code>TELEGRAM_CHAT_ID</code></td><td><button class="btn ghost" data-copy="chatName" data-t="copyNameShort">Copy name</button> <button class="btn" data-copy="chat" data-t="copyValue">Copy value</button></td></tr>
+    <tr><td><code>SHARED_SECRET</code></td><td><button class="btn ghost" data-copy="secretName" data-t="copyNameShort">Copy name</button> <button class="btn" data-copy="secret" data-t="copyValue">Copy value</button></td></tr>
+   </table>
+   <p class="small" data-t="s5n">The values come from your Telegram setup; the secret was made for you and is already filled in the panel.</p></li>
+
+  <li><h2 data-t="s6">Run it every 5 minutes</h2>
+   <p data-t="s6p">Worker → <b>Settings → Trigger events → Add → Cron Triggers</b>, paste the schedule and save.</p>
+   <p><button class="btn ghost" data-copy="cron">*/5 * * * *</button></p></li>
+
+  <li><h2 data-t="s7">Connect it in the panel</h2>
+   <p data-t="s7p">Copy your worker’s address (it ends in <code>.workers.dev</code>). In the AI LimitScope panel open <b>Settings → Alerts while the computer is off</b>, paste the address and press <b>Connect</b>. Chrome asks permission once. A Telegram test message confirms it works.</p></li>
+ </ol>
+
+ <section class="which">
+  <h2 data-t="whichH">Which alerts come?</h2>
+  <ul>
+   <li data-t="w1">Your 5-hour or weekly limit reset (only if you had used more than 30%).</li>
+   <li data-t="w2">The limit may run out soon (10 minutes before, when the estimate is reliable).</li>
+   <li data-t="w3">The connection dropped while a task was running (no data for 45 minutes).</li>
+  </ul>
+  <p class="small" data-t="limit">The helper can’t read your usage itself; it sends what was planned from the last reading before the computer went off.</p>
+ </section>
+ <div class="toast" id="toast" role="status" hidden></div>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

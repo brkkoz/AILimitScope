@@ -10,6 +10,7 @@
  <nav class="tabs" role="tablist" aria-label="Sections">
   <button role="tab" class="tab active" data-tab="overview" aria-selected="true" type="button">Overview</button>
   <button role="tab" class="tab" data-tab="insights" aria-selected="false" type="button">Insights</button>
+  <button role="tab" class="tab" data-tab="limits" aria-selected="false" type="button">Limits</button>
   <button role="tab" class="tab" data-tab="settings" aria-selected="false" type="button">Settings</button>
  </nav>
  <main>
@@ -94,8 +95,8 @@
  </section>
 
 
- <!-- ============ SETTINGS ============ -->
- <section class="page" data-page="settings" role="tabpanel" hidden>
+ <!-- ============ LIMITS ============ -->
+ <section class="page" data-page="limits" role="tabpanel" hidden>
   <div class="box">
    <div class="section-heading"><h2>My limits</h2></div>
    <p class="hint">Don't let me go below:</p>
@@ -111,10 +112,14 @@
    </div>
    <label class="setting"><span>Notify when a limit gets low</span><input type="checkbox" class="switch" id="lowLimitAlertsToggle" checked></label>
    <label class="setting"><span>Warn before a running task hits the limit</span><input type="checkbox" class="switch" id="notificationsToggle" checked></label>
-   <div class="button-row"><button id="saveAlertsBtn" type="button" class="primary">Save</button><button id="testNotificationBtn" type="button" class="subtle">Test alert</button></div>
-   <p class="hint" id="thresholdSaved" role="status"></p><p class="hint" id="notificationStatus" role="status"></p>
+   <div class="button-row"><button id="saveAlertsBtn" type="button" class="primary save-btn">Save</button><button id="testNotificationBtn" type="button" class="subtle">Test alert</button></div>
+   <div class="saved-banner" id="thresholdSaved" role="status" hidden></div><p class="hint" id="notificationStatus" role="status"></p>
   </div>
 
+ </section>
+
+ <!-- ============ SETTINGS ============ -->
+ <section class="page" data-page="settings" role="tabpanel" hidden>
   <div class="box channel-card" id="desktopCard">
    <div class="channel-head"><div class="channel-icon desk" aria-hidden="true">▣</div><div class="grow"><h2>ChatGPT desktop app</h2><small id="desktopSub">Limits are per account, so the app's usage shows here too</small></div><span class="pill neutral" id="desktopPill">Off</span></div>
    <label class="setting"><span>Desktop mode <small class="sub">reads your limits in the background and shows them on the app</small></span><input type="checkbox" class="switch" id="desktopModeToggle"></label>
@@ -155,13 +160,14 @@
    <p class="hint" id="telegramStatus" role="status"></p>
   </div>
 
-  <div class="box channel-card" id="offlineCard">
-   <div class="channel-head"><div class="channel-icon cloud" aria-hidden="true">☁</div><div class="grow"><h2>Computer-off alerts</h2><small id="offlineSub">Resets &amp; run-out warnings via Telegram</small></div><span class="pill neutral" id="offlinePill">Off</span></div>
+  <details class="box channel-card optional-card" id="offlineCard" hidden>
+   <summary class="channel-head"><div class="channel-icon cloud" aria-hidden="true">☁</div><div class="grow"><h2>Alerts while the computer is off <span class="opt-tag">Optional</span></h2><small id="offlineSub">Telegram still tells you when a limit resets</small></div><span class="pill neutral" id="offlinePill">Off</span></summary>
+   <p class="explain" id="offlineExplain">Telegram alerts normally come only while your computer and Chrome are on. If you want a “your limit reset” message even after you shut the computer down, set up a free Cloudflare helper once (about 15 minutes, no coding). Most people don’t need this.</p>
    <div id="offlineSetup">
     <ol class="steps">
-     <li><span class="step-n">1</span><div class="grow"><strong>Create your free worker</strong><small>15-minute guide, no coding.</small></div><button id="offlineGuideBtn" class="link-btn" type="button">Guide</button></li>
-     <li><span class="step-n">2</span><div class="grow"><strong>Worker address</strong><input id="offlineUrl" class="text-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev"></div></li>
-     <li><span class="step-n">3</span><div class="grow"><strong>Secret</strong><small>Paste the same value into the worker.</small><input id="offlineSecret" class="text-input" type="password" autocomplete="off" spellcheck="false"></div><button id="offlineGenBtn" class="link-btn" type="button">New</button></li>
+     <li><span class="step-n">1</span><div class="grow"><strong>Create your free helper</strong><small>A step-by-step page opens; copy buttons included.</small></div><button id="offlineGuideBtn" class="link-btn" type="button">Open guide</button></li>
+     <li><span class="step-n">2</span><div class="grow"><strong>Paste the helper address</strong><input id="offlineUrl" class="text-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev"></div></li>
+     <li><span class="step-n">3</span><div class="grow"><strong>Secret</strong><small>Filled in by the guide.</small><input id="offlineSecret" class="text-input" type="password" autocomplete="off" spellcheck="false"></div><button id="offlineGenBtn" class="link-btn" type="button">New</button></li>
     </ol>
     <button id="offlineSaveBtn" class="primary full" type="button">Connect</button>
    </div>
@@ -171,7 +177,7 @@
     <div class="button-row"><button id="offlineTestBtn" class="subtle" type="button">Send test</button><button id="offlineDisconnectBtn" class="danger-outline" type="button">Disconnect</button></div>
    </div>
    <p class="hint" id="offlineStatus" role="status"></p>
-  </div>
+  </details>
 
   <div class="box">
    <div class="section-heading"><h2>General</h2></div>
