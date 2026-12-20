@@ -236,3 +236,8 @@ test('v1.8.1: with several <main> areas the one with visible text is read (new C
   const r=X.extract(doc,'c1');
   assert.deepEqual(r.messages.map(m=>m.role).sort(),['assistant','user'],'both messages found, not 0');
 });
+test('v1.8.1: new ChatGPT shell markers are read (user bubble, reply body)',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','conversation-extract.js'),'utf8');
+  assert.match(c,/\[data-user-message-bubble\]/);
+  assert.match(c,/\[data-chatgpt-assistant-response\] \[data-response-body\]/);
+});

@@ -3,6 +3,7 @@
  * Supports several ChatGPT markup generations:
  *  - [data-message-author-role="user|assistant"] message nodes
  *  - article[data-turn="user|assistant"] / [data-testid^="conversation-turn"] wrappers
+ *  - new app shell: [data-user-message-bubble] / [data-chatgpt-assistant-response] [data-response-body]
  *  - screen-reader headings ("You said:", "ChatGPT said:", Turkish equivalents) */
 (function(root,factory){
  const api=factory();
@@ -68,6 +69,11 @@
      ['user','[data-testid="user-message"],[data-testid^="user-message-"]'],
      ['assistant','[data-testid="assistant-message"],[data-testid^="assistant-message-"]']
    ]) for(const el of area.querySelectorAll(selector))add(el,role,'test-id');
+   // v1.8.1 new ChatGPT shell (one screen for chat and Work): user bubbles and the reply body.
+   for(const [role,selector] of [
+     ['user','[data-user-message-bubble]'],
+     ['assistant','[data-chatgpt-assistant-response] [data-response-body],[data-turn-response] [data-response-body],[data-final-response] [data-response-body]']
+   ]) for(const el of area.querySelectorAll(selector))add(el,role,'app-shell');
    // Keep the innermost node when wrappers of the same role nest each other.
    const inner=candidates.filter(c=>!candidates.some(o=>o!==c&&o.role===c.role&&o.el!==c.el&&c.el.contains?.(o.el)));
    inner.sort((a,b)=>{
