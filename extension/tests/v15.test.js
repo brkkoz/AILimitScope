@@ -260,7 +260,7 @@ test('v1.8.2: Finish mode never sends, only changes the level, and is shown in t
   const fm=c.slice(c.indexOf('// ---- v1.8.2 Cost preview'),c.indexOf(' function showFit('));
   assert.doesNotMatch(fm,/send-button|submit-prompt|\.submit\(|requestSubmit|key:'Enter'/,'never presses Send');
   assert.match(fm,/getDraft\(\)\)return/,'never changes the level while the user is typing');
-  assert.match(fm,/never go past the user's own level/);
+  assert.match(fm,/exactly the user's own level, never past it/);
   const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
   for(const id of ['finishPill','finishStatus','finishOffBtn','learnStatus'])assert.match(html,new RegExp(`id="${id}"`));
   assert.match(html,/id="planCard" hidden/,'Save Limit plan card is retired');
@@ -302,4 +302,16 @@ test('v1.8.2: a prompt asking for many outputs is priced per item × count, not 
   assert.equal(g.scaleBasis,'personal');assert.ok(Math.abs(g.estimate.five.mid-10)<0.01,'0.2% per item × 50');
   const p=I.costPreview(small,a,{five:79,week:97,at:Date.now()},{fiveThreshold:20});
   assert.ok(p.risky);assert.equal(p.suggest.safe,false,'no level fits: the page says split it instead of offering a lower level');
+});
+
+test('v1.9: the app keeps the user above their own limits by itself; info is one line; undo is the only control',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  assert.match(c,/function scheduleAuto\(/);
+  assert.match(c,/getDraft\(\)!==draft\|\|isResponding\(\)/,'only after typing stopped and never during a reply');
+  assert.match(c,/undone\.has\(draft\)/,'after Undo it does not lower again for that prompt');
+  assert.match(c,/settings\.autoEfficiency!==false/);
+  assert.doesNotMatch(c,/alarms:settings\.lowLimitAlerts/,'limits apply even with notifications off');
+  const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
+  assert.match(html,/<h2>My limits<\/h2>/);assert.match(html,/id="autoEfficiencyToggle" checked/);
+  assert.doesNotMatch(html,/autoContinueToggle/,'no switch for continuing after reset');
 });

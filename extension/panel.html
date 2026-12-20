@@ -118,7 +118,7 @@
   </div>
 
   <div class="box tool">
-   <div class="tool-head"><div class="tool-icon">⇣</div><div class="grow"><h2>Finish mode</h2><p>When a prompt may not fit, the ChatGPT page offers a lower level. Finish mode then watches your limit and returns to your own setting when it is comfortable.</p></div><span id="finishPill" class="pill neutral">Off</span></div>
+   <div class="tool-head"><div class="tool-icon">⇣</div><div class="grow"><h2>Efficient use</h2><p>Automatic. When a prompt would take you below your limits, the level is lowered for it, and your own setting comes back when the limit is comfortable.</p></div><span id="finishPill" class="pill neutral">Off</span></div>
    <p class="hint" id="finishStatus" role="status"></p>
    <button id="finishOffBtn" class="subtle full" type="button" hidden>Turn off &amp; restore my setting</button>
    <p class="muted" id="learnStatus"></p>
@@ -128,12 +128,14 @@
  <!-- ============ SETTINGS ============ -->
  <section class="page" data-page="settings" role="tabpanel" hidden>
   <div class="box">
-   <div class="section-heading"><h2>Limit alerts</h2></div>
-   <label class="setting"><span>Notify when a limit gets low</span><input type="checkbox" class="switch" id="lowLimitAlertsToggle" checked></label>
+   <div class="section-heading"><h2>My limits</h2></div>
+   <p class="hint">Don't let me go below:</p>
    <div class="threshold-row">
     <label for="fiveThreshold">5-hour at <span class="threshold-input"><input id="fiveThreshold" inputmode="numeric" type="number" min="0" max="100" step="1" value="20">%</span></label>
     <label for="weekThreshold">Weekly at <span class="threshold-input"><input id="weekThreshold" inputmode="numeric" type="number" min="0" max="100" step="1" value="10">%</span></label>
    </div>
+   <label class="setting"><span>Keep me above my limits automatically <small class="sub">lowers the model or effort before a prompt would take you below them; one tap undoes it</small></span><input type="checkbox" class="switch" id="autoEfficiencyToggle" checked></label>
+   <label class="setting"><span>Notify when a limit gets low</span><input type="checkbox" class="switch" id="lowLimitAlertsToggle" checked></label>
    <label class="setting"><span>Warn before a running task hits the limit</span><input type="checkbox" class="switch" id="notificationsToggle" checked></label>
    <div class="button-row"><button id="saveAlertsBtn" type="button" class="primary">Save</button><button id="testNotificationBtn" type="button" class="subtle">Test alert</button></div>
    <p class="hint" id="thresholdSaved" role="status"></p><p class="hint" id="notificationStatus" role="status"></p>

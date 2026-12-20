@@ -183,12 +183,13 @@
    const useful=!!saving?.useful;
    // ---- Finish mode (v1.8.2) ----
    const fm=model.finish;
-   setPill('finishPill',fm?.on?'On':'Off',fm?.on?'good':'neutral');
    $('finishOffBtn').hidden=!fm?.on;
-   $('finishStatus').textContent=fm?.on?`Your setting: ${fm.originalLabel||'—'} · now: ${fm.label||'lower'}. It lowers one more step if the limit gets tight, and switches back when the limit is comfortable again.`:
+   setPill('finishPill',fm?.on?'Saving':model.settings.autoEfficiency!==false?'Auto':'Off',fm?.on?'good':model.settings.autoEfficiency!==false?'normal':'neutral');
+   $('finishStatus').textContent=fm?.on?`Your setting: ${fm.originalLabel||'—'} · now: ${fm.label||'lower'}. Your own setting comes back when the limit is comfortable.`:
      fm?.note==='restored'?`Back on your setting (${fm.label||fm.originalLabel||'—'}).`:
      fm?.note==='restore-failed'?`Couldn't switch back automatically. Set ${fm.originalLabel||'your level'} again in ChatGPT.`:
-     'Off. It turns on when you pick a lower level from the warning on the ChatGPT page.';
+     model.settings.autoEfficiency!==false?`Watching your limits (${model.settings.fiveThreshold??20}% / ${model.settings.weekThreshold??10}%). Nothing to do.`:
+     'Off. Turn on “Keep me above my limits” in Settings.';
    $('learnStatus').textContent=costs.length>=3?`Estimates use your own ${costs.length} finished tasks.`:`Personal data: ${costs.length}/3 tasks · until then estimates are general.`;
    for(const id of ['lighterModelBtn']){
      const btn=$(id);
@@ -272,6 +273,7 @@
    $('notificationsToggle').checked=model.settings.notifications!==false;
    $('widgetToggle').checked=model.settings.showWidget!==false;
    $('fitToggle').checked=model.settings.showFit!==false;
+   $('autoEfficiencyToggle').checked=model.settings.autoEfficiency!==false;
    $('lowLimitAlertsToggle').checked=model.settings.lowLimitAlerts!==false;
    if(document.activeElement!==$('fiveThreshold'))$('fiveThreshold').value=String(model.settings.fiveThreshold??20);
    if(document.activeElement!==$('weekThreshold'))$('weekThreshold').value=String(model.settings.weekThreshold??10);
@@ -285,7 +287,7 @@
    const settings={...previous,notifications:$('notificationsToggle').checked,
      lowLimitAlerts:$('lowLimitAlertsToggle').checked,
      fiveThreshold:previous.fiveThreshold??20,weekThreshold:previous.weekThreshold??10,
-     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
+     showWidget:$('widgetToggle').checked,showFit:$('fitToggle').checked,autoEfficiency:$('autoEfficiencyToggle').checked,autoUsage:$('autoUsageToggle').checked,autoResume:$('autoResumeToggle').checked,desktopMode:$('desktopModeToggle').checked};
    // Turning Desktop mode on brings a hidden badge back.
    if(settings.desktopMode&&!previous.desktopMode)settings.dockBadge=true;
    await chrome.storage.local.set({alsSettingsV04:settings});model.settings=settings;
@@ -456,6 +458,7 @@
  $('notificationsToggle').addEventListener('change',saveSettings);
  $('widgetToggle').addEventListener('change',saveSettings);
  $('fitToggle').addEventListener('change',saveSettings);
+ $('autoEfficiencyToggle').addEventListener('change',saveSettings);
  $('autoResumeToggle').addEventListener('change',saveSettings);
  $('desktopModeToggle').addEventListener('change',saveSettings);
  // ---- Badge on the ChatGPT app (v1.7, Windows helper) ----

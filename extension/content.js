@@ -34,6 +34,7 @@
  .chevron{color:#96a4b8;font-size:12px;flex:none}
  .widget{flex-wrap:wrap}
  .fit{display:none;flex-basis:100%;margin-top:2px;padding:4px 7px;border-radius:8px;font-size:10px;line-height:1.3;background:#1b2436;color:#cdd7e6;white-space:normal}
+ .fit .pv-line{cursor:pointer}.fit .pv-more{opacity:.6}.fit .pv-auto{margin-bottom:3px;color:#a9efc9}.fit .pv-auto button{font:inherit;font-size:10px;border:0;border-radius:6px;padding:2px 6px;margin-left:4px;cursor:pointer;background:#2a3550;color:#e8eef8}
  .fit .pv-tiers{opacity:.8;margin-top:2px}.fit .pv-warn{margin-top:3px;font-weight:600}.fit .pv-note{margin-top:3px;opacity:.9}
  .fit .pv-btns{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}.fit .pv-btns button{font:inherit;font-size:10px;border:0;border-radius:6px;padding:4px 7px;cursor:pointer;background:#2a3550;color:#e8eef8}.fit .pv-btns button.go{background:#7c6cf0;color:#fff}
  .fit.show{display:block}.fit.fits{background:#173a2d;color:#a9efc9}.fit.risky{background:#45331c;color:#ffd79a}.fit.unlikely{background:#4a2129;color:#ffb8c1}
@@ -258,6 +259,8 @@
      perItem:'adet başı genel tahmin',perItemMine:n=>`senin ${n} adetli işine göre`,
      crosses:(a,lim)=>`⚠ Belirlediğin %${a} alarmının altına düşersin (${lim}).`,
      wontFit:(left,lim)=>`✕ Kalan limitine sığmayabilir (${lim}: %${left} kaldı).`,
+     short:(x,after,lim)=>`Bu prompt ~%${x} · sonra ~%${after} kalır (${lim})`,bigShort:(n,x,t)=>`${n} adet: ~%${x}${t>=1.5?` · kalanın ~${t} katı`:''}`,
+     fixing:n=>`Sınırını korumak için seviyeyi ${n} yapıyorum…`,autoDone:(a,b)=>`✓ Sınırını korumak için ${a} → ${b} yaptım.`,undo:'Geri al',
      anyway:'Yine de gönder',with:(n,x)=>`${n} ile gönder · ~%${x}`,stillRisky:'en düşük seviye; yine de riskli',
      switched:(a,b)=>`✓ ${a} → ${b}. Tamamlama modu açık: gerekirse kademe düşürür, limit rahatlayınca eski ayarına döner. Gönder'e basabilirsin.`,
      working:'Seviye değiştiriliyor…'},
@@ -269,6 +272,8 @@
      perItem:'general per-item estimate',perItemMine:n=>`per item on ${n} of your sized tasks`,
      crosses:(a,lim)=>`⚠ This takes you below your ${a}% alarm (${lim}).`,
      wontFit:(left,lim)=>`✕ May not fit what is left (${lim}: ${left}% left).`,
+     short:(x,after,lim)=>`This prompt ~${x}% · ~${after}% left after (${lim})`,bigShort:(n,x,t)=>`${n} items: ~${x}%${t>=1.5?` · ~${t}× what is left`:''}`,
+     fixing:n=>`Setting the level to ${n} to keep you above your limit…`,autoDone:(a,b)=>`✓ Switched ${a} → ${b} to keep you above your limit.`,undo:'Undo',
      anyway:'Send anyway',with:(n,x)=>`Send with ${n} · ~${x}%`,stillRisky:'lowest level; still risky',
      switched:(a,b)=>`✓ ${a} → ${b}. Finish mode is on: it lowers the level if needed and returns to your setting when the limit is comfortable. You can press Send.`,
      working:'Changing the level…'}
@@ -285,9 +290,13 @@
  function computePreview(analysis){
    if(!I?.costPreview)return null;
    try{return I.costPreview(I.taskCosts(readings,taskEvents,now()),analysis,freshLatest(),
-     {fiveThreshold:settings.fiveThreshold,weekThreshold:settings.weekThreshold,alarms:settings.lowLimitAlerts!==false});}catch(_){return null;}
+     {fiveThreshold:settings.fiveThreshold,weekThreshold:settings.weekThreshold});}catch(_){return null;}
  }
  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ // v1.9: the app keeps the user above THEIR limits by itself. Information stays one short line
+ // unless the user opens it. The only control is an undo.
+ let pvOpen=false,autoNote=null,autoTimer=null;const undone=new Set();
+ const pctTx=x=>LANG==='tr'?'%'+r1(x):r1(x)+'%';
  function showPreview(p,draft){
    const el=$('fit');
    if(settings.showFit===false){el.className='fit';el.textContent='';return;}
@@ -296,36 +305,60 @@
    const basis=p.basis==='personal'?TX.personal(p.samples):`${TX.general}${p.needed?' · '+TX.needMore(p.needed):''}`;
    const order=['pro','thinking','standard','light'];
    const tiers=order.map(t=>p.perTier.find(x=>x.tier===t)).filter(Boolean)
-     .map(x=>`${x.tier===p.tier?'<b>':''}${esc(tierName(x.tier))} ${x.approx?'≈':'~'}${LANG==='tr'?'%'+r1(lim==='five'?x.five:x.week):r1(lim==='five'?x.five:x.week)+'%'}${x.tier===p.tier?'</b>':''}`).join(' · ');
-   const first=p.scale?TX.big(p.scale,r1(cost),TX[lim],r1(p.times),p.basis==='personal'?TX.perItemMine(p.samples):TX.perItem):TX.cost(TX[lim],r1(cost),r1(after),basis);
-   let html=`<div>${esc(first)}</div><div class="pv-tiers">${tiers}</div>`;
-   const showWarn=p.risky&&dismissedDraft!==draft;
-   if(showWarn){
+     .map(x=>`${x.tier===p.tier?'<b>':''}${esc(tierName(x.tier))} ${x.approx?'≈':'~'}${pctTx(lim==='five'?x.five:x.week)}${x.tier===p.tier?'</b>':''}`).join(' · ');
+   const short=p.scale?TX.bigShort(p.scale,r1(cost),r1(p.times)):TX.short(r1(cost),r1(after),TX[lim]);
+   let html='';
+   if(autoNote&&autoNote.draft===draft)
+     html+=`<div class="pv-auto">${esc(TX.autoDone(autoNote.from,autoNote.to))} <button type="button" data-act="undo">${esc(TX.undo)}</button></div>`;
+   html+=`<div class="pv-line" data-act="more" role="button" tabindex="0">${esc(short)} <span class="pv-more">${pvOpen?'⌃':'⌄'}</span></div>`;
+   if(pvOpen)html+=`<div class="pv-tiers">${tiers}</div><div class="pv-tiers">${esc(basis)}</div>`;
+   const auto=settings.autoEfficiency!==false;
+   if(p.risky){
      html+=`<div class="pv-warn">${esc(p.wontFit?TX.wontFit(Math.round(p.left[lim]),TX[lim]):TX.crosses(p.alarm[p.crosses],TX[p.crosses]))}</div>`;
-     html+=`<div class="pv-btns"><button type="button" data-act="anyway">${esc(TX.anyway)}</button>`;
-     if(p.suggest&&(p.suggest.safe||!p.scale))html+=`<button type="button" class="go" data-act="lower">${esc(TX.with(tierName(p.suggest.tier),r1(p.suggest.five)))}</button>`;
-     html+=`</div>`;
+     const canFix=p.suggest?.safe&&!undone.has(draft);
+     if(canFix&&auto){html+=`<div class="pv-note">${esc(TX.fixing(tierName(p.suggest.tier)))}</div>`;scheduleAuto(draft,p.suggest.tier);}
+     else if(p.suggest&&!auto&&(p.suggest.safe||!p.scale))html+=`<div class="pv-btns"><button type="button" class="go" data-act="lower">${esc(TX.with(tierName(p.suggest.tier),r1(p.suggest.five)))}</button></div>`;
      if(p.scale&&!p.suggest?.safe)html+=`<div class="pv-note">${esc(TX.split)}</div>`;
-     else if(p.suggest&&!p.suggest.safe)html+=`<div class="pv-note">${esc(TX.stillRisky)}</div>`;
+     else if(p.suggest&&!p.suggest.safe&&!p.scale)html+=`<div class="pv-note">${esc(TX.stillRisky)}</div>`;
    }
    el.innerHTML=html;
-   el.className='fit show '+(showWarn?(p.wontFit?'unlikely':'risky'):'fits');
+   el.className='fit show '+(p.risky?(p.wontFit?'unlikely':'risky'):'fits');
+ }
+ // Wait until the user stops typing, then lower the level. Send is still the user's.
+ function scheduleAuto(draft,tier){
+   if(autoTimer?.draft===draft)return;
+   clearTimeout(autoTimer?.id);
+   autoTimer={draft,id:setTimeout(async()=>{
+     autoTimer=null;
+     if(getDraft()!==draft||isResponding()||finishBusy||undone.has(draft))return;
+     await lowerTo(tier,draft,true);
+   },2500)};
+ }
+ async function lowerTo(tier,draft,auto){
+   const fromLabel=currentModelLabel(),fromTier=currentTier();
+   finishBusy=true;let r;
+   try{r=await switchToLighterModel(tier);}finally{finishBusy=false;}
+   if(!r?.ok){$('fit').insertAdjacentHTML('beforeend',`<div class="pv-note">${esc(r?.reason||'')}</div>`);return r;}
+   const keep=finish?.on?finish:null; // remember the user's ORIGINAL setting, not a lowered one
+   finish={on:true,at:now(),conversation:getConversation(),originalLabel:keep?.originalLabel||fromLabel,originalTier:keep?.originalTier||fromTier,
+     tier,label:r.to||'',steps:(keep?.steps||0)+1,note:auto?'auto-lowered':'lowered'};
+   try{await chrome.storage.local.set({[FINISH]:finish});}catch(_){}
+   autoNote={draft,from:fromLabel||'—',to:r.to||tierName(tier)};
+   lastSeenLabel='';lastDraftAt=0;observeDraft();
+   return r;
  }
  $('fit').addEventListener('click',async ev=>{
-   const b=ev.target.closest?.('button[data-act]');if(!b)return;
+   const b=ev.target.closest?.('[data-act]');if(!b)return;
    ev.preventDefault();ev.stopPropagation();
-   if(b.dataset.act==='anyway'){dismissedDraft=getDraft();if(lastPreview)showPreview(lastPreview,getDraft());return;}
-   if(b.dataset.act==='lower'&&lastPreview?.suggest){
-     const el=$('fit'),fromLabel=currentModelLabel(),fromTier=currentTier();
-     b.disabled=true;b.textContent=TX.working;
-     const r=await switchToLighterModel(lastPreview.suggest.tier);
-     if(!r?.ok){el.querySelector('.pv-note')?.remove();el.insertAdjacentHTML('beforeend',`<div class="pv-note">${esc(r?.reason||'')}</div>`);b.disabled=false;b.textContent=TX.anyway;return;}
-     const keep=finish?.on?finish:null; // already on: remember the user's ORIGINAL setting, not the lowered one
-     finish={on:true,at:now(),conversation:getConversation(),originalLabel:keep?.originalLabel||fromLabel,originalTier:keep?.originalTier||fromTier,
-       tier:lastPreview.suggest.tier,label:r.to||'',steps:(keep?.steps||0)+1,note:'lowered'};
+   const draft=getDraft();
+   if(b.dataset.act==='more'){pvOpen=!pvOpen;if(lastPreview)showPreview(lastPreview,draft);return;}
+   if(b.dataset.act==='lower'&&lastPreview?.suggest){b.disabled=true;b.textContent=TX.working;await lowerTo(lastPreview.suggest.tier,draft,false);return;}
+   if(b.dataset.act==='undo'&&finish){
+     undone.add(draft);clearTimeout(autoTimer?.id);autoTimer=null;b.disabled=true;
+     const r=await raiseEffort(finish.originalTier,finish.originalLabel);
+     finish={...finish,on:false,endedAt:now(),note:r?.ok?'undone':'restore-failed',label:r?.to||finish.label};
      try{await chrome.storage.local.set({[FINISH]:finish});}catch(_){}
-     el.className='fit show fits';el.innerHTML=`<div>${esc(TX.switched(fromLabel||'—',r.to||tierName(lastPreview.suggest.tier)))}</div>`;
-     lastSeenLabel='';
+     autoNote=null;lastSeenLabel='';lastDraftAt=0;observeDraft();
    }
  });
  // Finish mode: after each reply, lower one more step if the limit got tight; back to the user's
@@ -363,7 +396,7 @@
      if(slider){
        for(let step=0;step<6;step++){
          const t=I?.modelTier?.(triggerText());
-         if((targetLabel&&triggerText()===targetLabel)||(targetTier&&t===targetTier))break; // never go past the user's own level
+         if(targetLabel?triggerText()===targetLabel:t===targetTier)break; // exactly the user's own level, never past it
          const v=sliderValue(slider);slider.focus();
          for(const type of ['keydown','keyup'])slider.dispatchEvent(new KeyboardEvent(type,{key:'ArrowRight',code:'ArrowRight',keyCode:39,bubbles:true,cancelable:true}));
          await sleep(180);if(sliderValue(slider)===v)break;

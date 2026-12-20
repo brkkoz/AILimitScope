@@ -1,3 +1,13 @@
+# AI LimitScope v1.9.0
+
+The app handles efficient use; the user only sets their limits.
+
+## Changed
+- **Keep me above my limits, automatically.** When a prompt would take you below your own limits (or would not fit), the model or effort is lowered for it as soon as you stop typing, and the widget says what changed with one **Undo**. Your own setting comes back when the limit is comfortable again. You still press Send yourself. Turned on by default; one switch in Settings.
+- **Information on request.** The widget shows one short line ("This prompt ~6% · ~18% left after"); tap it for the cost at every level and what the estimate is based on.
+- **My limits** is now the first box in Settings. Your limits steer the automatic efficiency even when notifications are off.
+- Switching back now returns to your exact level (e.g. Max, not Extra High).
+
 # AI LimitScope v1.8.3
 
 ## Changed
