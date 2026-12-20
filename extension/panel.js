@@ -55,21 +55,28 @@
    return {window:opts[0][0],resetAt:opts[0][2]};
  }
  function renderResume(latest){
-   const st=model.resume,armed=st&&['armed','due'].includes(st.status);
+   const st=model.resume,armed=st&&['armed','due','retrying'].includes(st.status);
+   const autoC=model.settings.autoContinue!==false; // no switch in the UI: it just works
    $('resumeCard').classList.toggle('armed',!!armed);
    $('resumeArmed').hidden=!armed;$('resumeArmBtn').hidden=!!armed;
    if(armed){
      const label=st.window==='week'?'weekly':'5-hour';
-     setPill('resumePill',st.status==='due'?'Ready':'Armed',st.status==='due'?'normal':'warning');
-     $('resumeWhen').textContent=st.status==='due'?'Limit reset — ready':whenLabel(st.resetAt+60000);
-     $('resumeSub').textContent=st.auto?`Saved automatically when your ${label} limit ran out.`:`Waiting for your ${label} limit to reset.`;
-     $('resumeGoal').textContent=st.goal?`Task: ${st.goal}`:'';
+     setPill('resumePill',st.status==='due'?'Ready':st.status==='retrying'?'Trying':'Armed',st.status==='due'?'normal':'warning');
+     $('resumeWhenLabel').textContent=autoC?'Continues at':'Reminder';
+     $('resumeWhen').textContent=st.status==='due'?'Limit reset — ready':st.status==='retrying'?'Looking for Continue…':whenLabel(st.resetAt+60000);
+     $('resumeSub').textContent=`Your ${label} limit ran out mid-task. It goes on by itself at reset (keep Chrome open).`;
+     const seen=st.seen?.length?` Buttons seen: ${st.seen.join(' · ')}`:'';
+     $('resumeGoal').textContent=st.status==='due'&&st.lastError?`ChatGPT showed no Continue button, so nothing was pressed.${seen}`:st.goal?`Task: ${st.goal}`:'';
+     $('resumeContinueBtn').textContent=st.text?'Paste continuation prompt':'Open the chat';
+     $('resumeContinueBtn').hidden=autoC&&st.status!=='due'; // only needed when Continue was not found
    }else{
      setPill('resumePill',model.settings.autoResume!==false?'Auto':'Off',model.settings.autoResume!==false?'normal':'neutral');
-     $('resumeSub').textContent='Save this chat now; at reset you get a reminder and the continuation prompt is pasted for you.';
+     $('resumeSub').textContent=st?.status==='continued'?`✓ Task continued at ${new Date(st.continuedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} after the reset.`:
+       'Automatic: if the limit runs out mid-task, the task goes on by itself at reset. Nothing to set up.';
      const target=resumeTarget(latest);
+     $('resumeArmBtn').hidden=true; // armed automatically when the limit runs out
      $('resumeArmBtn').disabled=!target;
-     $('resumeArmBtn').textContent=target?`Save & remind me ${whenLabel(target.resetAt+60000)}`:'Waiting for reset times';
+     $('resumeArmBtn').textContent=target?`${autoC?'Continue this chat':'Remind me'} at ${whenLabel(target.resetAt+60000)}`:'Waiting for reset times';
    }
  }
  async function load(){
@@ -139,13 +146,13 @@
    const relevant=!!draft&&Date.now()-draft.at<5*60000&&draft.band!=='unknown'&&draft.length>0;
    const costs=I.taskCosts(model.readings,model.events);
    $('overviewLearned').textContent=String(costs.length);
-   const fit=relevant?I.fitEstimate(costs,{signals:draft.signals||[],band:draft.band,tier:draft.tier||null},summary.available?latest:null):null;
+   const fit=relevant?I.fitEstimate(costs,{signals:draft.signals||[],band:draft.band,tier:draft.tier||null,scale:draft.scale||0},summary.available?latest:null):null;
    const verdict=fit?.status==='estimated'?fit.verdict:null;
    $('fitSection').className='box fit-card '+(verdict||'');
    if(fit){
      setPill('fitPill',verdict?{fits:'Fits',risky:'Risky',unlikely:'Won’t fit'}[verdict]:fit.status==='learning'?'Learning':'Waiting',verdict||'neutral');
      $('fitDescription').textContent=fit.message;
-     $('fitBasis').textContent=verdict?`Based on ${fit.samples} similar tasks ·`:'';
+     $('fitBasis').textContent=fit.scale?(fit.scaleBasis==='personal'?`Per item on ${fit.samples} of your sized tasks ·`:'General per-item estimate ·'):verdict?`Based on ${fit.samples} similar tasks ·`:'';
    }else{
      setPill('fitPill','Type a prompt','neutral');
      $('fitDescription').textContent=costs.length>=3?'Start typing in ChatGPT to check if it fits.':
@@ -773,23 +780,26 @@
    try{
      const found=await findChatTab();
      const reply=await currentChatContext('ALS_CONTEXT_ON_DEMAND');
-     if(reply?.error){$('resumeResult').textContent=reply.error;return;}
-     const result=C.checkpoint(reply,scopeUsageContext());
-     if(!result.ok){$('resumeResult').textContent=result.reason;return;}
-     const existing=(await chrome.storage.local.get('alsCheckpointsV10')).alsCheckpointsV10||[];
-     const id=`cp-${Date.now()}`;
-     await chrome.storage.local.set({alsCheckpointsV10:[...existing,{id,at:Date.now(),text:result.text,goal:result.goal,category:result.category,
-       conversation:reply?.conversation||null,scope:model.reader?.scope||null,source:'resume-user-initiated',independentlyVerified:false}].slice(-15)});
-     const r=await chrome.runtime.sendMessage({type:'ALS_RESUME_ARM',text:result.text,goal:result.goal,conversationUrl:found?.tab?.url||'',
+     // The checkpoint is only a fallback; pressing Continue needs just the chat address.
+     const result=reply&&!reply.error?C.checkpoint(reply,scopeUsageContext()):{ok:false};
+     let id=null;
+     if(result.ok){
+       const existing=(await chrome.storage.local.get('alsCheckpointsV10')).alsCheckpointsV10||[];
+       id=`cp-${Date.now()}`;
+       await chrome.storage.local.set({alsCheckpointsV10:[...existing,{id,at:Date.now(),text:result.text,goal:result.goal,category:result.category,
+         conversation:reply?.conversation||null,scope:model.reader?.scope||null,source:'resume-user-initiated',independentlyVerified:false}].slice(-15)});
+     }
+     const r=await chrome.runtime.sendMessage({type:'ALS_RESUME_ARM',text:result.ok?result.text:'',goal:result.ok?result.goal:'',conversationUrl:found?.tab?.url||'',
        window:target.window,resetAt:target.resetAt,checkpointId:id});
-     $('resumeResult').textContent=r?.ok?'✓ Saved. You’ll get a reminder at reset.':`Couldn’t set the reminder: ${r?.error||'unknown error'}`;
+     $('resumeResult').textContent=r?.ok?(model.settings.autoContinue!==false?'✓ Saved. At reset ChatGPT’s Continue is pressed in this chat.':'✓ Saved. You’ll get a reminder at reset.'):
+       r?.error==='no-checkpoint'?'Open the chat you want to continue first.':`Couldn’t save: ${r?.error||'unknown error'}`;
    }catch(_){$('resumeResult').textContent='Couldn’t save this chat. Nothing was changed.';}
    finally{btn.disabled=false;await load();}
  });
  $('resumeContinueBtn').addEventListener('click',async()=>{
    const btn=$('resumeContinueBtn');btn.disabled=true;$('resumeResult').textContent='Opening the chat…';
    try{const r=await chrome.runtime.sendMessage({type:'ALS_RESUME_CONTINUE'});
-     $('resumeResult').textContent=r?.ok?'✓ Prompt pasted into ChatGPT. Review it and press send.':(r?.reason||`Couldn’t paste: ${r?.error||'unknown error'}`);
+     $('resumeResult').textContent=r?.opened?'✓ Chat opened.':r?.ok?'✓ Prompt pasted into ChatGPT. Review it and press send.':(r?.reason||`Couldn’t paste: ${r?.error||'unknown error'}`);
    }catch(_){$('resumeResult').textContent='Background worker not reachable.';}
    finally{btn.disabled=false;await load();}
  });

@@ -22,7 +22,7 @@
       taskId:typeof e.taskId==='string'?e.taskId.slice(0,180):`${e.conversation}:${e.at}`,
       status:e.status,complexity:['low','uncertain','high'].includes(e.complexity)?e.complexity:'unknown',
       signals:Array.isArray(e.signals)?e.signals.filter(s=>categories.includes(s)).slice(0,7):[],
-      tier:TIERS.includes(e.tier)?e.tier:null}))
+      tier:TIERS.includes(e.tier)?e.tier:null,scale:Number.isInteger(e.scale)&&e.scale>0&&e.scale<=100000?e.scale:0}))
     .sort((a,b)=>a.at-b.at).slice(-1800);
  }
  function category(event){
@@ -212,14 +212,44 @@
      if(between.some((r,i)=>i&&(r.five>between[i-1].five+1.5||r.week>between[i-1].week+1.5)))continue; // reset
      const five=Math.max(0,before.five-after.five),week=Math.max(0,before.week-after.week);
      if(five>60)continue; // implausible jump
-     out.push({taskId:t.taskId,at:send.at,category:category(send),complexity:send.complexity,tier:send.tier||null,five,week,minutes:(end-send.at)/MIN});
+     out.push({taskId:t.taskId,at:send.at,category:category(send),complexity:send.complexity,tier:send.tier||null,scale:send.scale||0,five,week,minutes:(end-send.at)/MIN});
    }
    return out.sort((a,b)=>a.at-b.at).slice(-400);
  }
  // Estimate whether a not-yet-sent prompt fits in the remaining allowance.
  // analysis = engine.analyzePrompt(draft); latest = {five,week} fresh remaining %.
+ // v1.8.2: a prompt asking for many outputs ("1000 görsel") is priced per item × count. Past "similar"
+ // tasks were usually small, so their median says nothing about a job of this size.
+ const PER_ITEM={media:0.4,text:0.08,other:0.15}; // general 5-hour points per item on a 'thinking' tier
+ const TIER_FACTOR={light:0.35,standard:0.6,thinking:1,pro:1.5};
+ function scaleEstimate(list,analysis,latest){
+   const n=analysis?.scale||0;if(n<10)return null;
+   const kind=(analysis.signals||[]).includes('media')?'media':(analysis.signals||[]).includes('document creation')?'text':'other';
+   const sized=list.filter(c=>c.scale>=3&&c.five>0);
+   let per,basis='general';
+   if(sized.length>=3){per=median(sized.map(c=>c.five/c.scale));basis='personal';}
+   else per=PER_ITEM[kind]*(TIER_FACTOR[analysis.tier]||TIER_FACTOR.standard);
+   const ratioPool=list.filter(c=>c.five>=0.5);
+   const ratio=ratioPool.length>=3?median(ratioPool.map(c=>c.week/c.five)):1/7;
+   const mid=per*n;
+   const est={five:{low:mid*0.5,mid,high:mid*1.6},week:{low:mid*ratio*0.5,mid:mid*ratio,high:mid*ratio*1.6}};
+   const order={fits:0,risky:1,unlikely:2};
+   const v=(need,left)=>need.high<=left*0.8?'fits':need.mid>=left?'unlikely':'risky';
+   const vF=v(est.five,latest.five),vW=v(est.week,latest.week);
+   const verdict=order[vF]>=order[vW]?vF:vW,limiting=order[vF]>=order[vW]?'five':'week';
+   const times=est[limiting].mid/Math.max(1,latest[limiting]);
+   const r=x=>x<1?x.toFixed(1):String(Math.round(x));
+   const label=limiting==='five'?'5-hour':'weekly';
+   const message=verdict==='fits'?`Large batch (${n}): ~${r(est[limiting].mid)}% of your ${label} limit${basis==='general'?' (general estimate)':''}; ${Math.round(latest[limiting])}% left.`:
+     `Large batch (${n}): roughly ${r(est[limiting].mid)}% of your ${label} limit${basis==='general'?' (general estimate)':''} — ${times>=1.5?`about ${r(times)}× what is left`:`more than the ${Math.round(latest[limiting])}% left`}. ChatGPT won't finish it in one message; split it into parts.`;
+   return {status:'estimated',verdict,category:category({signals:analysis.signals||[]}),basis:basis==='personal'?`per item on your sized tasks`:'general per-item estimate',
+     scaleBasis:basis,samples:sized.length,limiting,estimate:est,range:`~${r(est[limiting].mid)}%`,message,scale:n,times};
+ }
  function fitEstimate(costs,analysis,latest,opts={}){
    const minSamples=opts.minSamples??3;
+   if(latest&&pct(latest.five)&&pct(latest.week)&&(analysis?.scale||0)>=10){
+     const big=scaleEstimate(Array.isArray(costs)?costs:[],analysis,latest);if(big)return big;
+   }
    const cat=category({signals:analysis?.signals||[]});
    const list=Array.isArray(costs)?costs:[];
    let pool=list.filter(c=>c.category===cat),basis=cat;
@@ -288,15 +318,14 @@
  // ---- v1.8.2 Cost preview: what this prompt will likely cost, before it is sent ----
  // Personal estimates come from the user's own finished tasks; with too few, a cautious
  // GENERAL estimate (labelled as such) is used. Never invents a personal number.
- const TIER_FACTOR={light:0.35,standard:0.6,thinking:1,pro:1.5};
  const GENERAL_FIVE={low:1.5,uncertain:4,high:9,unknown:4}; // 5-hour points on a 'thinking' tier
  function costPreview(costs,analysis,latest,opts={}){
    if(!latest||!pct(latest.five)||!pct(latest.week))return {status:'no-data'};
    const tier=TIERS.includes(analysis?.tier)?analysis.tier:'standard';
    const fit=fitEstimate(costs,analysis,latest);
-   const personal=fit.status==='estimated';
+   const personal=fit.status==='estimated'&&fit.scaleBasis!=='general';
    let five,week,samples=fit.samples||0;
-   if(personal){five={...fit.estimate.five};week={...fit.estimate.week};}
+   if(fit.status==='estimated'){five={...fit.estimate.five};week={...fit.estimate.week};}
    else{
      const f=(GENERAL_FIVE[analysis?.band]||GENERAL_FIVE.unknown)*TIER_FACTOR[tier];
      five={low:f*0.5,mid:f,high:f*1.8};week={low:f/12,mid:f/7,high:f/4};
@@ -306,7 +335,7 @@
    const learned=Object.fromEntries((cmp.rows||[]).map(r=>[r.tier,r]));
    const scale=t=>TIER_FACTOR[t]/TIER_FACTOR[tier];
    const perTier=TIERS.map(t=>t===tier?{tier:t,five:five.mid,week:week.mid,approx:!personal}:
-     learned[t]&&personal?{tier:t,five:learned[t].five,week:learned[t].week,approx:false}:
+     learned[t]&&personal&&!fit.scale?{tier:t,five:learned[t].five,week:learned[t].week,approx:false}:
      {tier:t,five:five.mid*scale(t),week:week.mid*scale(t),approx:true});
    const alarmFive=opts.alarms===false?null:(Number.isFinite(opts.fiveThreshold)?opts.fiveThreshold:20);
    const alarmWeek=opts.alarms===false?null:(Number.isFinite(opts.weekThreshold)?opts.weekThreshold:10);
@@ -326,7 +355,7 @@
      const pick=ok||lower.at(-1)||null;
      if(pick){const j=judge(pick.five,pick.week);suggest={tier:pick.tier,five:pick.five,after:j.after,safe:!!ok,approx:pick.approx};}
    }
-   return {status:'ok',basis:personal?'personal':'general',samples,needed:personal?0:Math.max(0,3-(fit.samples||0)),
+   return {status:'ok',basis:personal?'personal':'general',samples,needed:personal||fit.scale?0:Math.max(0,3-(fit.samples||0)),scale:fit.scale||0,times:fit.times||0,
      tier,five,week,after:now.after,wontFit:now.wontFit,crosses:now.crosses,alarm:{five:alarmFive,week:alarmWeek},
      left:{five:latest.five,week:latest.week},perTier,suggest,risky:!!(now.wontFit||now.crosses)};
  }

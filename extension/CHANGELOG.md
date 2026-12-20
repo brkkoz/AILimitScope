@@ -1,3 +1,10 @@
+# AI LimitScope v1.8.3
+
+## Changed
+- **The task goes on by itself after the reset.** When the limit runs out mid-task, AI LimitScope remembers that chat; at reset it presses ChatGPT's own Continue button there (in a background tab, without taking focus). Nothing is typed. If ChatGPT shows no Continue button it tries again a few times, then falls back to a notification. No switch to turn on: the card only shows the status. Chrome must stay open.
+- **Large batches are priced per item.** "1000 tane hayvan görseli hazırla" used to look like ~1% because past media tasks were small. The number of outputs is now read (1000, 1.000, "bin", "500 products"; years are ignored) and the cost is per item × count, learned from your own sized tasks, with a labelled general value until then. When no level fits, the page says to split the job instead of offering a lower level.
+- The "won't fit" warning comes before the alarm warning.
+
 # AI LimitScope v1.8.2
 
 ## Added

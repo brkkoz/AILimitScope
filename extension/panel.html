@@ -85,13 +85,13 @@
  <!-- ============ TOOLS ============ -->
  <section class="page" data-page="tools" role="tabpanel" hidden>
   <div class="box tool resume-card" id="resumeCard">
-   <div class="tool-head"><div class="tool-icon">↻</div><div class="grow"><h2>Resume after reset</h2><p id="resumeSub">Save this chat now; at reset you get a reminder and the continuation prompt is pasted for you.</p></div><span id="resumePill" class="pill neutral">Off</span></div>
+   <div class="tool-head"><div class="tool-icon">↻</div><div class="grow"><h2>Continue after reset</h2><p id="resumeSub">Automatic: if the limit runs out mid-task, the task goes on by itself at reset.</p></div><span id="resumePill" class="pill neutral">Off</span></div>
    <div id="resumeArmed" class="resume-armed" hidden>
-    <div class="resume-when"><span>Reminder</span><strong id="resumeWhen">—</strong></div>
+    <div class="resume-when"><span id="resumeWhenLabel">Continues at</span><strong id="resumeWhen">—</strong></div>
     <p class="muted" id="resumeGoal"></p>
     <div class="button-row"><button id="resumeContinueBtn" class="primary" type="button">Continue now</button><button id="resumeCancelBtn" class="subtle" type="button">Cancel</button></div>
    </div>
-   <button id="resumeArmBtn" class="primary full" type="button">Save &amp; remind me at reset</button>
+   <button id="resumeArmBtn" class="subtle full" type="button" hidden>Continue this chat at reset</button>
    <p class="hint" id="resumeResult" role="status"></p>
   </div>
 

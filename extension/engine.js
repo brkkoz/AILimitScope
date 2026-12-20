@@ -115,15 +115,30 @@
    if(/(?:\b(?:all|every|each|bulk)\b|tüm|hepsi|her biri|toplu)/i.test(s))mark('batch work',1);
    if(/(?:\b(?:test|validate|verify)\b|doğrula|kontrol et)/i.test(s))mark('verification',1);
    if(/(?:\b(?:pdf|spreadsheet|report|slide|document)\b|dosya|rapor)/i.test(s))mark('document creation',1);
-   const q=/(?:^|\s)([1-9]\d{0,3})\s*(?:items|products|listings|images|posts|pages|ürün|görsel|adet)/i.exec(s);
-   if(q&&Number(q[1])>=10)mark('large batch',2);
+   const scale=promptScale(s);
+   if(scale>=10)mark('large batch',2);
+   if(scale>=100)score+=4; // hundreds of outputs: a big job whatever the wording
    const band=score>=6?'high':score>=2?'uncertain':'low';
    const suggestions=[];
    if(score>=2)suggestions.push('Break the request into small, verifiable milestones.');
    if(signals.includes('media'))suggestions.push('Separate media creation from external publishing.');
    if(signals.includes('external actions'))suggestions.push('Verify completed external actions before retrying.');
    if(!suggestions.length)suggestions.push('Usage impact cannot be inferred from prompt length alone.');
-   return {band,score,signals,suggestions};
+   return {band,score,signals,suggestions,scale};
+ }
+ // v1.8.2: how many outputs the prompt asks for. A number (1000, 1.000, 1,000, "bin") followed within
+ // a few words by something that is produced: "1000 tane hayvan görseli", "500 products", "20 sayfa".
+ const SCALE_NOUN=/^(?:items?|products?|listings?|images?|pictures?|photos?|visuals?|illustrations?|icons?|logos?|videos?|clips?|posts?|pages?|articles?|blogs?|emails?|descriptions?|titles?|slides?|files?|rows?|records?|questions?|stories|story|designs?|mockups?|ürün\p{L}*|görsel\p{L}*|resim\p{L}*|fotoğraf\p{L}*|foto\p{L}*|çizim\p{L}*|ikon\p{L}*|logo\p{L}*|video\p{L}*|gönderi\p{L}*|paylaşım\p{L}*|post\p{L}*|sayfa\p{L}*|makale\p{L}*|yazı\p{L}*|metin\p{L}*|açıklama\p{L}*|başlık\p{L}*|slayt\p{L}*|dosya\p{L}*|satır\p{L}*|kayıt\p{L}*|soru\p{L}*|hikaye\p{L}*|hikâye\p{L}*|tasarım\p{L}*|ilan\p{L}*|adet|tane)$/iu;
+ function promptScale(s){
+   const words=String(s).toLowerCase().replace(/(\d)[.,](\d{3})\b/g,'$1$2').replace(/\bbin\b/g,'1000').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+   let best=0;
+   words.forEach((w,i)=>{
+     if(!/^\d{1,6}$/.test(w))return;
+     let n=Number(w);if(words[i+1]==='bin'||words[i+1]==='thousand'){n*=1000;}
+     if(n<2||n>100000||(n>=1900&&n<=2100&&!/^(tane|adet)$/.test(words[i+1]||'')))return; // years are not quantities
+     if(words.slice(i+1,i+5).some(x=>SCALE_NOUN.test(x)))best=Math.max(best,n);
+   });
+   return best;
  }
  function normalizeReadings(readings){
    return (Array.isArray(readings)?readings:[]).filter(s=>Number.isFinite(s.at)&&isPct(s.five)&&isPct(s.week)&&['visible-usage','authenticated-session'].includes(s.source))
@@ -204,5 +219,5 @@
      'Ask only for missing context that is essential, then continue with the next safe pending step.'
    ].join('\n\n');
  }
- return {isPct,quotaBand,resetCountdown,parseVisibleUsageText,extractUsageFromDocument,analyzePrompt,normalizeReadings,calculateRate,evaluate,continuationPrompt};
+ return {isPct,quotaBand,resetCountdown,parseVisibleUsageText,extractUsageFromDocument,analyzePrompt,promptScale,normalizeReadings,calculateRate,evaluate,continuationPrompt};
 });

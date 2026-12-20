@@ -30,6 +30,7 @@ function storeTaskEvent(msg,tabId){
     if(last?.taskId===msg.taskId&&last?.status===msg.status&&msg.at-last.at<25000)return;
     const event={at:msg.at,tabId,taskId:msg.taskId,conversation:msg.conversation,status:msg.status,scope,
       complexity:['low','uncertain','high'].includes(msg.complexity)?msg.complexity:'unknown',
+      scale:Number.isInteger(msg.scale)&&msg.scale>0&&msg.scale<=100000?msg.scale:0,
       signals:Array.isArray(msg.signals)?msg.signals.filter(s=>typeof s==='string').slice(0,7):[],
       tier:['light','standard','thinking','pro'].includes(msg.tier)?msg.tier:null};
     const cutoff=Date.now()-30*86400000;
@@ -351,9 +352,10 @@ async function performCheck(trigger){
 
 
 // ---- v1.5 Resume after reset ----
-// When a limit runs out, save a checkpoint of the open conversation; at reset,
-// notify and (on click) open that chat and paste the continuation prompt.
-// The prompt is never sent automatically.
+// When a limit runs out, remember the open conversation (and save a checkpoint). At reset (v1.8.2)
+// AI LimitScope presses ChatGPT's own "Continue" button in that chat so the task goes on, as the user
+// set it up. Nothing is typed. If the button is not there, the old way remains: notify, and on click
+// paste the continuation prompt for the user to send.
 const RESUME='alsResumeV15',RESUME_ALARM='als-resume';
 const CONV_URL=/^https:\/\/chatgpt\.com\/(?:g\/[\w-]+\/)?c\/[\w-]+/;
 const EXHAUSTED=2; // remaining % at or below which a window counts as used up
@@ -365,10 +367,10 @@ function resumeWindow(latest,resets,now=Date.now()){
 }
 async function armResume({text,goal,conversationUrl,window,resetAt,auto=false,checkpointId=null}){
   if(!Number.isFinite(resetAt)||resetAt<=Date.now())return {ok:false,error:'no-reset-time'};
-  if(typeof text!=='string'||!text.trim())return {ok:false,error:'no-checkpoint'};
   const match=String(conversationUrl||'').match(CONV_URL);
+  if((typeof text!=='string'||!text.trim())&&!match)return {ok:false,error:'no-checkpoint'};
   const state={status:'armed',armedAt:Date.now(),resetAt,window:window==='week'?'week':'five',
-    text:text.slice(0,22000),goal:String(goal||'').slice(0,140),conversationUrl:match?match[0]:null,auto:!!auto,checkpointId};
+    text:String(text||'').slice(0,22000),attempts:0,goal:String(goal||'').slice(0,140),conversationUrl:match?match[0]:null,auto:!!auto,checkpointId};
   await chrome.storage.local.set({[RESUME]:state});
   await chrome.alarms.create(RESUME_ALARM,{when:resetAt+60000});
   pushOfflineSchedule(true).catch(()=>{});
@@ -385,13 +387,49 @@ async function offlineEnabled(){
 }
 async function fireResume(){
   const st=(await chrome.storage.local.get(RESUME))[RESUME];
-  if(!st||st.status!=='armed')return {ok:false};
+  if(!st||!['armed','retrying'].includes(st.status))return {ok:false};
+  const settings=(await chrome.storage.local.get(SETTINGS))[SETTINGS]||{};
+  if(settings.autoContinue!==false&&st.conversationUrl){
+    const r=await autoContinue(st).catch(e=>({ok:false,reason:String(e?.message||e).slice(0,120)}));
+    if(r.ok){
+      await chrome.storage.local.set({[RESUME]:{...st,status:'continued',continuedAt:Date.now(),started:!!r.started}});
+      await chrome.alarms.clear(RESUME_ALARM);pushOfflineSchedule(true).catch(()=>{});
+      return notify('als-resume-done','Limit reset — task continued',
+        `AI LimitScope pressed ChatGPT's “${r.label||'Continue'}”${st.goal?` for “${st.goal.slice(0,70)}”`:''}.`,{external:false});
+    }
+    const attempts=(st.attempts||0)+1;
+    if(attempts<4){ // ChatGPT may show the button a little after the reset: try again in 3 minutes.
+      await chrome.storage.local.set({[RESUME]:{...st,status:'retrying',attempts,lastError:r.reason||'',seen:r.seen||[]}});
+      await chrome.alarms.create(RESUME_ALARM,{when:Date.now()+3*60000});
+      return {ok:false,retry:true};
+    }
+    await chrome.storage.local.set({[RESUME]:{...st,status:'due',firedAt:Date.now(),attempts,lastError:r.reason||'',seen:r.seen||[]}});
+    const label=st.window==='week'?'weekly':'5-hour';
+    return notify('als-resume',`Your ${label} limit has reset`,
+      st.text?'ChatGPT showed no Continue button. Click to paste the continuation prompt for you to send.':'ChatGPT showed no Continue button. Click to open the chat.',
+      {external:!await offlineEnabled()});
+  }
   await chrome.storage.local.set({[RESUME]:{...st,status:'due',firedAt:Date.now()}});
   const label=st.window==='week'?'weekly':'5-hour';
   // The user's worker already sends the Telegram message for this event when offline alerts are on.
   return notify('als-resume',`Your ${label} limit has reset`,
     `Click to continue${st.goal?`: “${st.goal.slice(0,80)}”`:' where you left off'}. The continuation prompt will be pasted for you to review and send.`,
     {external:!await offlineEnabled()});
+}
+// Open (or reuse) the saved chat without stealing focus, then press ChatGPT's Continue button.
+async function autoContinue(st){
+  const tabs=await chatTabs();
+  let tab=tabs.find(t=>t.url?.startsWith(st.conversationUrl));
+  if(!tab)tab=await chrome.tabs.create({url:st.conversationUrl,active:false});
+  await waitForTab(tab.id);await new Promise(r=>setTimeout(r,2500));
+  const ask=async wait=>{try{return await chrome.tabs.sendMessage(tab.id,{type:'ALS_CLICK_CONTINUE',wait});}
+    catch(_){if(await injectContent(tab.id)){await new Promise(r=>setTimeout(r,600));return chrome.tabs.sendMessage(tab.id,{type:'ALS_CLICK_CONTINUE',wait}).catch(()=>null);}return null;}};
+  let r=await ask(15000);
+  if(!r?.ok){ // an old page may not know the limit has reset: reload once and look again
+    await chrome.tabs.reload(tab.id);await waitForTab(tab.id);await new Promise(r=>setTimeout(r,3000));
+    r=await ask(20000);
+  }
+  return r||{ok:false,reason:'chat-not-reachable'};
 }
 function waitForTab(tabId,timeout=20000){
   return new Promise(resolve=>{
@@ -404,7 +442,7 @@ function waitForTab(tabId,timeout=20000){
 }
 async function continueResume(){
   const st=(await chrome.storage.local.get(RESUME))[RESUME];
-  if(!st?.text)return {ok:false,error:'not-armed'};
+  if(!st?.text&&!st?.conversationUrl)return {ok:false,error:'not-armed'};
   const tabs=await chatTabs();
   let tab=st.conversationUrl?tabs.find(t=>t.url?.startsWith(st.conversationUrl)):null;
   tab=tab||tabs.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0))[0]||null;
@@ -415,6 +453,7 @@ async function continueResume(){
   try{await chrome.windows?.update(tab.windowId,{focused:true});}catch(_){}
   await waitForTab(tab.id);
   await new Promise(r=>setTimeout(r,1500)); // let ChatGPT render its composer
+  if(!st.text){await chrome.storage.local.remove(RESUME);await chrome.alarms.clear(RESUME_ALARM);return {ok:true,opened:true};}
   let result=null;
   for(let attempt=0;attempt<3&&!result?.ok;attempt++){
     try{result=await chrome.tabs.sendMessage(tab.id,{type:'ALS_PASTE_PROMPT',text:st.text});}
@@ -429,7 +468,7 @@ async function maybeAutoResume(latest,resets,settings){
   if(settings.autoResume===false||autoResumeBusy)return;
   const target=resumeWindow(latest,resets);if(!target)return;
   const existing=(await chrome.storage.local.get(RESUME))[RESUME];
-  if(existing?.status==='armed'&&Math.abs(existing.resetAt-target.resetAt)<10*60000)return;
+  if(['armed','retrying'].includes(existing?.status)&&Math.abs(existing.resetAt-target.resetAt)<10*60000)return;
   const C=globalThis.AILimitScopeContextPlanner,I=globalThis.AILimitScopeIntelligence;if(!C?.checkpoint)return;
   autoResumeBusy=true;
   try{
@@ -438,17 +477,23 @@ async function maybeAutoResume(latest,resets,settings){
     let reply=null;
     try{reply=await chrome.tabs.sendMessage(tab.id,{type:'ALS_CONTEXT_ON_DEMAND'});}
     catch(_){if(await injectContent(tab.id)){await new Promise(r=>setTimeout(r,400));reply=await chrome.tabs.sendMessage(tab.id,{type:'ALS_CONTEXT_ON_DEMAND'}).catch(()=>null);}}
-    if(!reply?.messages?.length)return;
-    const data=await chrome.storage.local.get([USAGE,READER,TASK_EVENTS,'alsCheckpointsV10']);
-    const learning=I?.buildModel?I.buildModel(data[USAGE]?.readings||[],data[TASK_EVENTS]||[]):null;
-    const result=C.checkpoint(reply,{latest,reader:data[READER],learning});
-    if(!result?.ok)return;
-    const id=`cp-${Date.now()}`;
-    const item={id,at:Date.now(),text:result.text,goal:result.goal,category:result.category,conversation:reply.conversation||null,
-      scope:data[READER]?.scope||null,source:'auto-limit-reached',independentlyVerified:false};
-    await chrome.storage.local.set({alsCheckpointsV10:[...(data.alsCheckpointsV10||[]),item].slice(-15)});
-    const armed=await armResume({text:result.text,goal:result.goal,conversationUrl:tab.url,...target,auto:true,checkpointId:id});
-    if(armed.ok)await notify('als-resume-armed',`${target.window==='week'?'Weekly':'5-hour'} limit used up — checkpoint saved`,
+    // The checkpoint is a fallback only; Continue at reset needs just the chat address.
+    let result=null,id=null;
+    if(reply?.messages?.length){
+      const data=await chrome.storage.local.get([USAGE,READER,TASK_EVENTS,'alsCheckpointsV10']);
+      const learning=I?.buildModel?I.buildModel(data[USAGE]?.readings||[],data[TASK_EVENTS]||[]):null;
+      result=C.checkpoint(reply,{latest,reader:data[READER],learning});
+      if(result?.ok){
+        id=`cp-${Date.now()}`;
+        const item={id,at:Date.now(),text:result.text,goal:result.goal,category:result.category,conversation:reply.conversation||null,
+          scope:data[READER]?.scope||null,source:'auto-limit-reached',independentlyVerified:false};
+        await chrome.storage.local.set({alsCheckpointsV10:[...(data.alsCheckpointsV10||[]),item].slice(-15)});
+      }
+    }
+    const armed=await armResume({text:result?.ok?result.text:'',goal:result?.ok?result.goal:'',conversationUrl:tab.url,...target,auto:true,checkpointId:id});
+    const auto=settings.autoContinue!==false;
+    if(armed.ok)await notify('als-resume-armed',`${target.window==='week'?'Weekly':'5-hour'} limit used up — task saved`,
+      auto?`At ${fmtTime(target.resetAt+60000)} I'll press ChatGPT's Continue in this chat so the task goes on. Keep Chrome open.`:
       `I'll remind you at ${fmtTime(target.resetAt+60000)} and paste the continuation prompt into this chat.`,{external:false});
   }finally{autoResumeBusy=false;}
 }
@@ -457,7 +502,7 @@ async function maybeAutoResume(latest,resets,settings){
 const fmtTime=t=>{try{return new Date(t).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'});}catch(_){return new Date(t).toISOString();}};
 function buildOfflineSchedule({latest,reader,readings,events,mode,resume},now=Date.now()){
   const out=[];
-  const armed=resume?.status==='armed'&&Number.isFinite(resume.resetAt)&&resume.resetAt>now?resume:null;
+  const armed=['armed','retrying'].includes(resume?.status)&&Number.isFinite(resume.resetAt)&&resume.resetAt>now?resume:null;
   if(armed)out.push({key:'resume',at:armed.resetAt+60000,
     text:`AI LimitScope — Your ChatGPT ${armed.window==='week'?'weekly':'5-hour'} limit has reset. Your checkpoint is saved: open ChatGPT and click the AI LimitScope notification (or Tools → Continue now) to pick up where you left off.`});
   if(!latest)return out;
@@ -676,7 +721,7 @@ chrome.tabs.onUpdated.addListener((_id,change,tab)=>{
 });
 chrome.notifications?.onClicked?.addListener(async id=>{
   if(!String(id).startsWith('als-'))return;
-  if(String(id).startsWith('als-resume-')&&!String(id).startsWith('als-resume-armed')){
+  if(String(id).startsWith('als-resume-')&&!/^als-resume-(armed|done)/.test(String(id))){
     chrome.notifications.clear(id).catch(()=>{});continueResume().catch(console.warn);return;
   }
   try{

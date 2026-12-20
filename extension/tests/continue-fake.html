@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Continue fake</title>
+<body style="background:#111;color:#ddd;font:14px sans-serif">
+<main><div data-thread-find-target><div data-user-message-bubble>Build the whole app</div>
+<div data-chatgpt-assistant-response><div data-response-body>Working… stopped: usage limit reached.</div></div>
+<button id="copy">Copy</button><button id="cont" hidden>Continue</button></div></main>
+<nav><button>Continue</button></nav>
+<script>
+window.__store={};window.__listeners=[];window.clicked=0;
+window.chrome={runtime:{id:'x',getURL:p=>'/'+p,onMessage:{addListener:f=>__listeners.push(f)},sendMessage:async()=>({})},
+ storage:{local:{get:async k=>{const o={};for(const x of [].concat(k))if(x in __store)o[x]=__store[x];return o;},set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+cont.onclick=()=>{clicked++;cont.remove();};
+setTimeout(()=>cont.hidden=false,2000); // ChatGPT shows Continue a moment after reset
+</script>
+<script src="/engine.js"></script><script src="/intelligence.js"></script><script src="/content.js"></script>

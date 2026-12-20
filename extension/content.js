@@ -206,7 +206,7 @@
    lastTaskEventStatus=status;lastTaskEventId=id;lastTaskEventAt=next.at;
    // Metadata only. No prompts, transcript or credentials are stored.
    chrome.runtime.sendMessage({type:'ALS_TASK_EVENT',at:next.at,taskId:id,conversation:next.conversation||getConversation(),
-     status,complexity:next.complexity,signals:next.signals||[],tier:next.tier||null}).catch(()=>{});
+     status,complexity:next.complexity,signals:next.signals||[],tier:next.tier||null,scale:next.scale||0}).catch(()=>{});
  }
 
  function sendDetected(){
@@ -214,7 +214,7 @@
    const s=getDraft();if(!s)return;
    lastSendAt=t;const analysis=E.analyzePrompt(s);showFit(null);
    storeActivity({at:t,startedAt:t,taskKey:getConversation()+':'+t,conversation:getConversation(),status:'recent-send',confidence:'heuristic',
-     complexity:analysis.band,signals:analysis.signals,suggestions:analysis.suggestions,promptLength:s.length,tier:currentTier()});
+     complexity:analysis.band,signals:analysis.signals,suggestions:analysis.suggestions,promptLength:s.length,tier:currentTier(),scale:analysis.scale||0});
  }
  function maybeSendFromKey(ev){
    if(ev.key!=='Enter'||ev.shiftKey||ev.isComposing||ev.altKey||ev.ctrlKey||ev.metaKey)return;
@@ -234,7 +234,7 @@
    const fit=draft?computeFit(result):null;
    const preview=draft?computePreview(result):null;lastPreview=preview;
    if(preview?.status==='ok')showPreview(preview,draft);else showFit(fit);
-   chrome.storage.local.set({[DRAFT]:{at:lastDraftAt,band:result.band,signals:result.signals,
+   chrome.storage.local.set({[DRAFT]:{at:lastDraftAt,band:result.band,signals:result.signals,scale:result.scale||0,
      suggestions:result.suggestions,length:draft.length,tier:result.tier,modelLabel:currentModelLabel(),fit}}).catch(()=>{});
  }
  // "Will it fit?": compare what similar past tasks cost YOU with what is left now.
@@ -253,6 +253,9 @@
    tr:{personal:n=>`senin ${n} işine göre`,general:'genel tahmin',needMore:n=>`kişisel tahmin için ${n} iş daha`,
      cost:(lim,x,after,basis)=>`Tahmini maliyet: ~%${x} (${lim}) · sonra ~%${after} kalır · ${basis}`,
      five:'5 saatlik limit',week:'haftalık limit',
+     big:(n,x,lim,times,basis)=>`Büyük toplu iş (${n} adet): tahmini ~%${x} (${lim})${times>=1.5?` · kalanın ~${times} katı`:''} · ${basis}`,
+     split:'ChatGPT bunu tek mesajda bitirmez. Parçalara böl (ör. 50’şerlik): her parça limitine sığar, kalanı sıfırlanınca devam eder.',
+     perItem:'adet başı genel tahmin',perItemMine:n=>`senin ${n} adetli işine göre`,
      crosses:(a,lim)=>`⚠ Belirlediğin %${a} alarmının altına düşersin (${lim}).`,
      wontFit:(left,lim)=>`✕ Kalan limitine sığmayabilir (${lim}: %${left} kaldı).`,
      anyway:'Yine de gönder',with:(n,x)=>`${n} ile gönder · ~%${x}`,stillRisky:'en düşük seviye; yine de riskli',
@@ -261,6 +264,9 @@
    en:{personal:n=>`based on ${n} of your tasks`,general:'general estimate',needMore:n=>`${n} more task${n===1?'':'s'} for a personal estimate`,
      cost:(lim,x,after,basis)=>`Estimated cost: ~${x}% (${lim}) · ~${after}% left after · ${basis}`,
      five:'5-hour limit',week:'weekly limit',
+     big:(n,x,lim,times,basis)=>`Large batch (${n} items): estimated ~${x}% (${lim})${times>=1.5?` · ~${times}× what is left`:''} · ${basis}`,
+     split:'ChatGPT won’t finish this in one message. Split it (e.g. 50 at a time): each part fits, the rest continues after the reset.',
+     perItem:'general per-item estimate',perItemMine:n=>`per item on ${n} of your sized tasks`,
      crosses:(a,lim)=>`⚠ This takes you below your ${a}% alarm (${lim}).`,
      wontFit:(left,lim)=>`✕ May not fit what is left (${lim}: ${left}% left).`,
      anyway:'Send anyway',with:(n,x)=>`Send with ${n} · ~${x}%`,stillRisky:'lowest level; still risky',
@@ -291,14 +297,16 @@
    const order=['pro','thinking','standard','light'];
    const tiers=order.map(t=>p.perTier.find(x=>x.tier===t)).filter(Boolean)
      .map(x=>`${x.tier===p.tier?'<b>':''}${esc(tierName(x.tier))} ${x.approx?'≈':'~'}${LANG==='tr'?'%'+r1(lim==='five'?x.five:x.week):r1(lim==='five'?x.five:x.week)+'%'}${x.tier===p.tier?'</b>':''}`).join(' · ');
-   let html=`<div>${esc(TX.cost(TX[lim],r1(cost),r1(after),basis))}</div><div class="pv-tiers">${tiers}</div>`;
+   const first=p.scale?TX.big(p.scale,r1(cost),TX[lim],r1(p.times),p.basis==='personal'?TX.perItemMine(p.samples):TX.perItem):TX.cost(TX[lim],r1(cost),r1(after),basis);
+   let html=`<div>${esc(first)}</div><div class="pv-tiers">${tiers}</div>`;
    const showWarn=p.risky&&dismissedDraft!==draft;
    if(showWarn){
-     html+=`<div class="pv-warn">${esc(p.crosses?TX.crosses(p.alarm[p.crosses],TX[p.crosses]):TX.wontFit(Math.round(p.left[lim]),TX[lim]))}</div>`;
+     html+=`<div class="pv-warn">${esc(p.wontFit?TX.wontFit(Math.round(p.left[lim]),TX[lim]):TX.crosses(p.alarm[p.crosses],TX[p.crosses]))}</div>`;
      html+=`<div class="pv-btns"><button type="button" data-act="anyway">${esc(TX.anyway)}</button>`;
-     if(p.suggest)html+=`<button type="button" class="go" data-act="lower">${esc(TX.with(tierName(p.suggest.tier),r1(p.suggest.five)))}</button>`;
+     if(p.suggest&&(p.suggest.safe||!p.scale))html+=`<button type="button" class="go" data-act="lower">${esc(TX.with(tierName(p.suggest.tier),r1(p.suggest.five)))}</button>`;
      html+=`</div>`;
-     if(p.suggest&&!p.suggest.safe)html+=`<div class="pv-note">${esc(TX.stillRisky)}</div>`;
+     if(p.scale&&!p.suggest?.safe)html+=`<div class="pv-note">${esc(TX.split)}</div>`;
+     else if(p.suggest&&!p.suggest.safe)html+=`<div class="pv-note">${esc(TX.stillRisky)}</div>`;
    }
    el.innerHTML=html;
    el.className='fit show '+(showWarn?(p.wontFit?'unlikely':'risky'):'fits');
@@ -518,6 +526,33 @@
    }
    return {ok:true};
  }
+ // v1.8.2: at reset ChatGPT shows its own "Continue" button on a task stopped by the limit; the task
+ // does not go on until it is pressed. The user armed this for this chat, so we press that one button.
+ // Only a visible button in the conversation whose whole label is a continue word; nothing is typed.
+ const CONTINUE_RE=/^(continue|continue (generating|task|working|response)|resume|resume task|devam|devam et|devam ettir|göreve devam et|kaldığın yerden devam et)$/i;
+ const btnLabel=b=>((b.innerText||'').trim()||(b.getAttribute('aria-label')||'').trim()).replace(/\s+/g,' ');
+ function continueButtons(){
+   return [...document.querySelectorAll('button,[role="button"]')].filter(b=>{
+     if(b.closest('#ai-limitscope-root,nav,aside,[role="menu"],[role="dialog"] form'))return false;
+     if(b.disabled||b.getAttribute('aria-disabled')==='true')return false;
+     const r=b.getBoundingClientRect();if(!r.width||!r.height)return false;
+     return CONTINUE_RE.test(btnLabel(b));
+   });
+ }
+ async function clickContinue(wait=15000){
+   const end=now()+wait;let list=continueButtons();
+   while(!list.length&&now()<end){await sleep(700);list=continueButtons();}
+   if(!list.length){
+     // Button LABELS only (never message text), so a new ChatGPT wording can be added.
+     const seen=[...new Set([...document.querySelectorAll('main button,main [role="button"]')].map(btnLabel)
+       .filter(t=>t&&t.length<=32))].slice(-15);
+     return {ok:false,reason:'continue-not-found',seen};
+   }
+   const b=list.at(-1),label=btnLabel(b); // the newest one, at the end of the chat
+   b.scrollIntoView?.({block:'center'});pressButton(b);
+   for(let i=0;i<20;i++){await sleep(500);if(isResponding()||!b.isConnected)return {ok:true,label,started:true};}
+   return {ok:true,label,started:false};
+ }
  // v1.8.1 diagnostics: the page SKELETON only, so message reading can be fixed for new ChatGPT layouts.
  // No text, no links, no values except role / data-testid / message-role markers. The user copies it.
  const DIAG_CLASS=/message|turn|user|assistant|markdown|prose|bubble|response|author|thread|conversation|chat|composer/i;
@@ -552,6 +587,7 @@
    if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
    if(message?.type==='ALS_PING'){reply({ok:true,conversation:getConversation()});return;}
    if(message?.type==='ALS_PASTE_PROMPT'){reply(pastePrompt(message.text));return;}
+   if(message?.type==='ALS_CLICK_CONTINUE'){clickContinue(message.wait||15000).then(reply,e=>reply({ok:false,reason:String(e?.message||e).slice(0,120)}));return true;}
    if(message?.type==='ALS_SWITCH_MODEL'){
      switchToLighterModel(['light','standard','thinking','pro'].includes(message.tier)?message.tier:null).then(reply,error=>reply({ok:false,reason:String(error?.message||error).slice(0,160)}));
      return true;

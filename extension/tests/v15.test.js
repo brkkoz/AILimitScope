@@ -130,11 +130,12 @@ test('limit used up → checkpoint saved, resume armed for the reset, nothing se
   assert.match(r.text,/payments/i);
   assert.equal(h.alarms['als-resume'].when,resetFiveAt+60000);
   assert.equal(h.state.alsCheckpointsV10.at(-1).source,'auto-limit-reached');
-  assert.ok(h.notes.some(n=>/checkpoint saved/i.test(n.title)));
+  assert.ok(h.notes.some(n=>/task saved/i.test(n.title)&&/Continue/.test(n.message)));
   assert.ok(!h.sent.some(s=>s.type==='ALS_PASTE_PROMPT'),'never pastes before the reset');
 });
 test('at reset: notification, click pastes the prompt into that chat (not sent) and clears resume',async()=>{
   const h=backgroundHarness({usage:{five:50,week:40,scope:'s'.repeat(64)},tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
+  h.state.alsSettingsV04={autoContinue:false}; // the reminder-only way
   h.state.alsResumeV15={status:'armed',resetAt:Date.now()-1000,window:'five',text:'Continue the refactor…',goal:'Refactor payments',conversationUrl:'https://chatgpt.com/c/abc-123'};
   h.events.alarm({name:'als-resume'});await settle();
   assert.equal(h.state.alsResumeV15.status,'due');
@@ -155,6 +156,16 @@ test('auto-resume respects the setting and needs an open conversation',async()=>
   const home=backgroundHarness({usage,tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/'}],snapshot:SNAPSHOT});
   home.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/',tab:{id:7}},()=>{});await settle(80);
   assert.equal(home.state.alsResumeV15,undefined);
+});
+test('v1.8.2 at reset: Continue is pressed in the saved chat (background tab), no paste, no focus',async()=>{
+  const h=backgroundHarness({usage:{five:50,week:40,scope:'s'.repeat(64)},tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
+  h.state.alsResumeV15={status:'armed',resetAt:Date.now()-1000,window:'five',text:'',goal:'Refactor payments',conversationUrl:'https://chatgpt.com/c/abc-123'};
+  h.events.alarm({name:'als-resume'});
+  await new Promise(r=>setTimeout(r,3200));await settle();
+  assert.ok(h.sent.some(s=>s.type==='ALS_CLICK_CONTINUE'&&s.id===7));
+  assert.ok(!h.sent.some(s=>s.type==='ALS_PASTE_PROMPT'));
+  assert.equal(h.state.alsResumeV15.status,'continued');
+  assert.ok(h.notes.some(n=>/task continued/i.test(n.title)));
 });
 test('offline schedule sends one resume message instead of the generic reset',()=>{
   const h=backgroundHarness({usage:{five:50,week:40},tabs:[],snapshot:SNAPSHOT});
@@ -253,4 +264,42 @@ test('v1.8.2: Finish mode never sends, only changes the level, and is shown in t
   const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
   for(const id of ['finishPill','finishStatus','finishOffBtn','learnStatus'])assert.match(html,new RegExp(`id="${id}"`));
   assert.match(html,/id="planCard" hidden/,'Save Limit plan card is retired');
+});
+
+test('v1.8.2: at reset ChatGPT\'s own Continue is pressed in the saved chat; nothing is typed',()=>{
+  const b=fs.readFileSync(path.join(__dirname,'..','background.js'),'utf8');
+  const fire=b.slice(b.indexOf('async function fireResume('),b.indexOf('function waitForTab('));
+  assert.match(fire,/ALS_CLICK_CONTINUE/);
+  assert.doesNotMatch(fire,/ALS_PASTE_PROMPT/,'the prompt is only pasted when the user clicks the notice');
+  assert.match(fire,/active:false/,'the chat opens without stealing focus');
+  assert.match(fire,/attempts<4/,'tries again a few times, then falls back to the reminder');
+  assert.match(b,/als-resume-\(armed\|done\)/,'clicking the "continued" notice does not paste again');
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  const cc=c.slice(c.indexOf('const CONTINUE_RE'),c.indexOf('// v1.8.1 diagnostics'));
+  assert.match(cc,/#ai-limitscope-root,nav,aside/,'never a menu or sidebar button');
+  assert.doesNotMatch(cc,/execCommand|insertText|\.value\s*=|requestSubmit/,'types nothing');
+  const re=new RegExp(cc.match(/CONTINUE_RE=\/(.+?)\/i;/)[1],'i');
+  for(const ok of ['Continue','Devam et','Continue generating','Resume'])assert.ok(re.test(ok),ok);
+  for(const no of ['Continue in new chat','Copy','Send','Continue with Google'])assert.ok(!re.test(no),no);
+});
+
+test('v1.8.2: a prompt asking for many outputs is priced per item × count, not by small "similar" tasks',()=>{
+  const E=require('../engine.js');
+  assert.equal(E.analyzePrompt('bana 1000 tane hayvan görseli hazırla').scale,1000);
+  assert.equal(E.analyzePrompt('1.000 adet ürün açıklaması yaz').scale,1000);
+  assert.equal(E.analyzePrompt('write 500 product descriptions').scale,500);
+  assert.equal(E.analyzePrompt('bin tane logo').scale,1000);
+  assert.equal(E.analyzePrompt('2025 yılı için rapor hazırla').scale,0,'a year is not a quantity');
+  assert.equal(E.analyzePrompt('merhaba').scale,0);
+  // 31 small past media tasks (~0.5% each) must not make 1000 images look cheap.
+  const small=Array.from({length:31},(_,i)=>({category:'media',complexity:'uncertain',tier:'thinking',scale:0,five:0.5,week:0.1}));
+  const a={...E.analyzePrompt('bana 1000 tane hayvan görseli hazırla'),tier:'thinking'};
+  const f=I.fitEstimate(small,a,{five:79,week:97});
+  assert.equal(f.verdict,'unlikely');assert.ok(f.estimate.five.mid>79);assert.match(f.message,/1000/);
+  // learned per item once there are sized tasks
+  const sized=[{scale:10,five:2,week:0.3},{scale:20,five:4,week:0.6},{scale:5,five:1,week:0.15}].map(c=>({...c,category:'media',complexity:'high',tier:'thinking'}));
+  const g=I.fitEstimate(sized,{...a,scale:50},{five:79,week:97});
+  assert.equal(g.scaleBasis,'personal');assert.ok(Math.abs(g.estimate.five.mid-10)<0.01,'0.2% per item × 50');
+  const p=I.costPreview(small,a,{five:79,week:97,at:Date.now()},{fiveThreshold:20});
+  assert.ok(p.risky);assert.equal(p.suggest.safe,false,'no level fits: the page says split it instead of offering a lower level');
 });
