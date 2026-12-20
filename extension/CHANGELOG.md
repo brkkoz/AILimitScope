@@ -1,3 +1,14 @@
+# AI LimitScope v1.8.2
+
+## Added
+- **Cost preview before you send.** While you type, the widget on the ChatGPT page shows what the prompt will likely cost ("~6% of the 5-hour limit"), what is left afterwards, and the cost at every level (Max · High · Medium · Low). Estimates come from your own finished tasks; until there are 3, a cautious general estimate is shown and labelled as such.
+- **Warning based on your own alarm.** If the prompt would take you below the limit alarm you set (or may not fit at all), the widget says so and offers "Send anyway" or "Send with High · ~4%". Choosing the lower level switches it for you.
+- **Finish mode.** After a lower level was chosen from the warning, AI LimitScope watches the limit: it lowers one more step after a reply if the limit gets tight, and returns to your own setting when the limit is comfortable again (for example after the reset). It never sends anything and never changes the level while a reply runs or while you are typing. The Tools card shows it and can turn it off and restore your setting.
+- Warnings on the ChatGPT page are in Turkish or English, following the browser language.
+
+## Changed
+- The "Save Limit plan" card is retired: its generic steps did not help; the cost preview and Finish mode replace it.
+
 # AI LimitScope v1.8.1
 
 ## Changed

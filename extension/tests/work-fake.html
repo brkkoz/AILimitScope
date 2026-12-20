@@ -6,7 +6,9 @@
 <script>
 window.__listeners=[];window.__store={};
 window.chrome={runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener:f=>__listeners.push(f)}},
-  storage:{local:{get:async k=>({[k]:__store[k]}),set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+  storage:{local:{get:async k=>{const o={};for(const x of [].concat(k))if(x in __store)o[x]=__store[x];return o;},set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+// ?five=30 seeds a fresh usage reading
+{const f=+(new URLSearchParams(location.search).get('five')||0);if(f)__store.alsUsageV04={live:{at:Date.now(),five:f,week:80},readings:[{at:Date.now()-60000,five:f,week:80}]};}
 </script>
 <main><span role="slider" aria-valuenow="5" aria-valuemin="0" id="volume">unrelated volume slider</span><form><div contenteditable="true" id="prompt-textarea"></div>
 </form><div class="toolbar"><button type="button" id="pill">6.3 Astra Max</button></div></main>

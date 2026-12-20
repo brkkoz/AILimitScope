@@ -11,6 +11,7 @@
  for(const stale of document.querySelectorAll('#ai-limitscope-root'))stale.remove();
  const alive=()=>{try{return !!chrome.runtime?.id;}catch(_){return false;}};
  const timers=[];
+ const FINISH='alsFinishModeV18',LABELS_KEY='alsModelLabelsV18';
  const USAGE='alsUsageV04',ACTIVITY='alsActivityV04',SETTINGS='alsSettingsV04',DRAFT='alsDraftV04',READER='alsReaderV05',POS='alsWidgetPositionV06',TASK_EVENTS='alsTaskSignalsV10';
  const root=document.createElement('div');root.id='ai-limitscope-root';
  const shadow=root.attachShadow({mode:'closed'});
@@ -33,6 +34,8 @@
  .chevron{color:#96a4b8;font-size:12px;flex:none}
  .widget{flex-wrap:wrap}
  .fit{display:none;flex-basis:100%;margin-top:2px;padding:4px 7px;border-radius:8px;font-size:10px;line-height:1.3;background:#1b2436;color:#cdd7e6;white-space:normal}
+ .fit .pv-tiers{opacity:.8;margin-top:2px}.fit .pv-warn{margin-top:3px;font-weight:600}.fit .pv-note{margin-top:3px;opacity:.9}
+ .fit .pv-btns{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}.fit .pv-btns button{font:inherit;font-size:10px;border:0;border-radius:6px;padding:4px 7px;cursor:pointer;background:#2a3550;color:#e8eef8}.fit .pv-btns button.go{background:#7c6cf0;color:#fff}
  .fit.show{display:block}.fit.fits{background:#173a2d;color:#a9efc9}.fit.risky{background:#45331c;color:#ffd79a}.fit.unlikely{background:#4a2129;color:#ffb8c1}
  .risk-dot{display:none;width:6px;height:6px;border-radius:100%;background:#ef6774;flex:none}
  .widget.warning .risk-dot,.widget.critical .risk-dot{display:inline-block}
@@ -51,7 +54,7 @@
  <div class="fit" id="fit" role="status" aria-live="polite"></div>`;
  shadow.append(widget);document.documentElement.append(root);
  const $=id=>shadow.getElementById(id);
- let readings=[],live=null,taskEvents=[],activity=null,settings={notifications:true,showWidget:true},reader=null,lastSeenDraft='',lastSeenLabel='',lastDraftAt=0,lastSendAt=0,lastRisk='',lastResponseSignalAt=0;
+ let readings=[],live=null,taskEvents=[],activity=null,settings={notifications:true,showWidget:true},reader=null,lastSeenDraft='',lastSeenLabel='',lastDraftAt=0,finish=null,modelLabels={},lastPreview=null,dismissedDraft='',finishBusy=false,lastFinishTick=0,lastSendAt=0,lastRisk='',lastResponseSignalAt=0;
  let pos=null,dragging=null,lastDragAt=0;
  const now=()=>Date.now();
  const getPath=()=>location.pathname.replace(/[^\w\-\/]/g,'').slice(0,150);
@@ -144,7 +147,8 @@
    return I?.modelTier?I.modelTier(text):null;
  }
  async function pull(){try{
-   const stored=await chrome.storage.local.get([USAGE,ACTIVITY,SETTINGS,READER,POS,TASK_EVENTS]);
+   const stored=await chrome.storage.local.get([USAGE,ACTIVITY,SETTINGS,READER,POS,TASK_EVENTS,FINISH,LABELS_KEY]);
+   finish=stored[FINISH]||null;modelLabels=stored[LABELS_KEY]&&typeof stored[LABELS_KEY]==='object'?stored[LABELS_KEY]:{};
    readings=Array.isArray(stored[USAGE]?.readings)?stored[USAGE].readings:[];
    live=stored[USAGE]?.live&&Number.isFinite(stored[USAGE].live.at)?stored[USAGE].live:null;
    taskEvents=Array.isArray(stored[TASK_EVENTS])?stored[TASK_EVENTS]:[];
@@ -228,7 +232,8 @@
    lastSeenDraft=draft;lastSeenLabel=label;lastDraftAt=now();const result={...E.analyzePrompt(draft),tier:currentTier()};
    rememberModelLabel(result.tier);
    const fit=draft?computeFit(result):null;
-   showFit(fit);
+   const preview=draft?computePreview(result):null;lastPreview=preview;
+   if(preview?.status==='ok')showPreview(preview,draft);else showFit(fit);
    chrome.storage.local.set({[DRAFT]:{at:lastDraftAt,band:result.band,signals:result.signals,
      suggestions:result.suggestions,length:draft.length,tier:result.tier,modelLabel:currentModelLabel(),fit}}).catch(()=>{});
  }
@@ -241,6 +246,127 @@
  function computeFit(analysis){
    if(!I?.fitEstimate)return null;
    try{return I.fitEstimate(I.taskCosts(readings,taskEvents,now()),analysis,freshLatest());}catch(_){return null;}
+ }
+ // ---- v1.8.2 Cost preview + Finish mode ----
+ const LANG=/^tr/i.test(navigator.language||'')?'tr':'en';
+ const TX={
+   tr:{personal:n=>`senin ${n} işine göre`,general:'genel tahmin',needMore:n=>`kişisel tahmin için ${n} iş daha`,
+     cost:(lim,x,after,basis)=>`Tahmini maliyet: ~%${x} (${lim}) · sonra ~%${after} kalır · ${basis}`,
+     five:'5 saatlik limit',week:'haftalık limit',
+     crosses:(a,lim)=>`⚠ Belirlediğin %${a} alarmının altına düşersin (${lim}).`,
+     wontFit:(left,lim)=>`✕ Kalan limitine sığmayabilir (${lim}: %${left} kaldı).`,
+     anyway:'Yine de gönder',with:(n,x)=>`${n} ile gönder · ~%${x}`,stillRisky:'en düşük seviye; yine de riskli',
+     switched:(a,b)=>`✓ ${a} → ${b}. Tamamlama modu açık: gerekirse kademe düşürür, limit rahatlayınca eski ayarına döner. Gönder'e basabilirsin.`,
+     working:'Seviye değiştiriliyor…'},
+   en:{personal:n=>`based on ${n} of your tasks`,general:'general estimate',needMore:n=>`${n} more task${n===1?'':'s'} for a personal estimate`,
+     cost:(lim,x,after,basis)=>`Estimated cost: ~${x}% (${lim}) · ~${after}% left after · ${basis}`,
+     five:'5-hour limit',week:'weekly limit',
+     crosses:(a,lim)=>`⚠ This takes you below your ${a}% alarm (${lim}).`,
+     wontFit:(left,lim)=>`✕ May not fit what is left (${lim}: ${left}% left).`,
+     anyway:'Send anyway',with:(n,x)=>`Send with ${n} · ~${x}%`,stillRisky:'lowest level; still risky',
+     switched:(a,b)=>`✓ ${a} → ${b}. Finish mode is on: it lowers the level if needed and returns to your setting when the limit is comfortable. You can press Send.`,
+     working:'Changing the level…'}
+ }[LANG];
+ const r1=x=>x<1?x.toFixed(1):String(Math.round(x));
+ const EFFORT_RE=/(minimal|low|medium|high|extra high|x-?high|max)$/i;
+ function tierName(tier){
+   const l=String(modelLabels?.[tier]||'').trim(),m=l.match(EFFORT_RE);
+   if(m)return m[1].replace(/\b\w/g,c=>c.toUpperCase());
+   if(l&&!EFFORT_RE.test(currentModelLabel()))return l;
+   const effort=EFFORT_RE.test(currentModelLabel());
+   return (effort?{light:'Low',standard:'Medium',thinking:'High',pro:'Max'}:{light:'Instant',standard:'Auto',thinking:'Thinking',pro:'Pro'})[tier]||tier;
+ }
+ function computePreview(analysis){
+   if(!I?.costPreview)return null;
+   try{return I.costPreview(I.taskCosts(readings,taskEvents,now()),analysis,freshLatest(),
+     {fiveThreshold:settings.fiveThreshold,weekThreshold:settings.weekThreshold,alarms:settings.lowLimitAlerts!==false});}catch(_){return null;}
+ }
+ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ function showPreview(p,draft){
+   const el=$('fit');
+   if(settings.showFit===false){el.className='fit';el.textContent='';return;}
+   const lim=p.crosses==='week'||(p.wontFit&&p.week.mid>=p.left.week)?'week':'five';
+   const cost=lim==='five'?p.five.mid:p.week.mid,after=Math.max(0,lim==='five'?p.after.five:p.after.week);
+   const basis=p.basis==='personal'?TX.personal(p.samples):`${TX.general}${p.needed?' · '+TX.needMore(p.needed):''}`;
+   const order=['pro','thinking','standard','light'];
+   const tiers=order.map(t=>p.perTier.find(x=>x.tier===t)).filter(Boolean)
+     .map(x=>`${x.tier===p.tier?'<b>':''}${esc(tierName(x.tier))} ${x.approx?'≈':'~'}${LANG==='tr'?'%'+r1(lim==='five'?x.five:x.week):r1(lim==='five'?x.five:x.week)+'%'}${x.tier===p.tier?'</b>':''}`).join(' · ');
+   let html=`<div>${esc(TX.cost(TX[lim],r1(cost),r1(after),basis))}</div><div class="pv-tiers">${tiers}</div>`;
+   const showWarn=p.risky&&dismissedDraft!==draft;
+   if(showWarn){
+     html+=`<div class="pv-warn">${esc(p.crosses?TX.crosses(p.alarm[p.crosses],TX[p.crosses]):TX.wontFit(Math.round(p.left[lim]),TX[lim]))}</div>`;
+     html+=`<div class="pv-btns"><button type="button" data-act="anyway">${esc(TX.anyway)}</button>`;
+     if(p.suggest)html+=`<button type="button" class="go" data-act="lower">${esc(TX.with(tierName(p.suggest.tier),r1(p.suggest.five)))}</button>`;
+     html+=`</div>`;
+     if(p.suggest&&!p.suggest.safe)html+=`<div class="pv-note">${esc(TX.stillRisky)}</div>`;
+   }
+   el.innerHTML=html;
+   el.className='fit show '+(showWarn?(p.wontFit?'unlikely':'risky'):'fits');
+ }
+ $('fit').addEventListener('click',async ev=>{
+   const b=ev.target.closest?.('button[data-act]');if(!b)return;
+   ev.preventDefault();ev.stopPropagation();
+   if(b.dataset.act==='anyway'){dismissedDraft=getDraft();if(lastPreview)showPreview(lastPreview,getDraft());return;}
+   if(b.dataset.act==='lower'&&lastPreview?.suggest){
+     const el=$('fit'),fromLabel=currentModelLabel(),fromTier=currentTier();
+     b.disabled=true;b.textContent=TX.working;
+     const r=await switchToLighterModel(lastPreview.suggest.tier);
+     if(!r?.ok){el.querySelector('.pv-note')?.remove();el.insertAdjacentHTML('beforeend',`<div class="pv-note">${esc(r?.reason||'')}</div>`);b.disabled=false;b.textContent=TX.anyway;return;}
+     const keep=finish?.on?finish:null; // already on: remember the user's ORIGINAL setting, not the lowered one
+     finish={on:true,at:now(),conversation:getConversation(),originalLabel:keep?.originalLabel||fromLabel,originalTier:keep?.originalTier||fromTier,
+       tier:lastPreview.suggest.tier,label:r.to||'',steps:(keep?.steps||0)+1,note:'lowered'};
+     try{await chrome.storage.local.set({[FINISH]:finish});}catch(_){}
+     el.className='fit show fits';el.innerHTML=`<div>${esc(TX.switched(fromLabel||'—',r.to||tierName(lastPreview.suggest.tier)))}</div>`;
+     lastSeenLabel='';
+   }
+ });
+ // Finish mode: after each reply, lower one more step if the limit got tight; back to the user's
+ // own setting once the limit is comfortable again (e.g. after the reset). Never while a reply runs
+ // or while the user is typing, and never sends anything.
+ async function finishTick(afterReply=false){
+   if(!finish?.on||finishBusy||isResponding()||getDraft())return;
+   if(!afterReply&&now()-lastFinishTick<60000)return;
+   lastFinishTick=now();
+   const L=freshLatest();if(!L)return;
+   const a5=Number.isFinite(settings.fiveThreshold)?settings.fiveThreshold:20,a7=Number.isFinite(settings.weekThreshold)?settings.weekThreshold:10;
+   finishBusy=true;
+   try{
+     if(L.five>=a5+15&&L.week>=a7+5&&now()-finish.at>60000){
+       const r=await raiseEffort(finish.originalTier,finish.originalLabel);
+       finish={...finish,on:false,endedAt:now(),note:r?.ok?'restored':'restore-failed',label:r?.to||finish.label,reason:r?.reason||''};
+       await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';
+     }else if(afterReply&&(L.five<=a5||L.week<=a7)&&now()-(finish.lastStepAt||0)>120000){
+       const r=await switchToLighterModel(null);
+       if(r?.ok){finish={...finish,lastStepAt:now(),label:r.to||finish.label,steps:(finish.steps||0)+1,note:'stepped'};await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';}
+     }
+   }catch(_){}finally{finishBusy=false;}
+ }
+ setInterval(()=>finishTick(false),60000);
+ // Back to the user's own level: the effort slider moves right, or the model menu item with that name is chosen.
+ async function raiseEffort(targetTier,targetLabel){
+   const trigger=findModelTrigger();if(!trigger)return {ok:false,reason:'model menu not found'};
+   const before=triggerText();
+   if(targetLabel&&before===targetLabel)return {ok:true,from:before,to:before};
+   const sliderBefore=new Set(visibleSliders());
+   pressButton(trigger);
+   for(let i=0;i<15;i++){
+     await sleep(100);
+     const slider=visibleSliders().find(el=>!sliderBefore.has(el));
+     if(slider){
+       for(let step=0;step<6;step++){
+         const t=I?.modelTier?.(triggerText());
+         if((targetLabel&&triggerText()===targetLabel)||(targetTier&&t===targetTier))break; // never go past the user's own level
+         const v=sliderValue(slider);slider.focus();
+         for(const type of ['keydown','keyup'])slider.dispatchEvent(new KeyboardEvent(type,{key:'ArrowRight',code:'ArrowRight',keyCode:39,bubbles:true,cancelable:true}));
+         await sleep(180);if(sliderValue(slider)===v)break;
+       }
+       closeMenus();await sleep(200);return {ok:triggerText()!==before||triggerText()===targetLabel,from:before,to:triggerText()};
+     }
+     const items=[...document.querySelectorAll('[role="menu"] [role="menuitemradio"],[role="menu"] [role="menuitem"]')];
+     const want=items.find(el=>(el.innerText||'').trim().split('\n')[0]===targetLabel);
+     if(want){pressButton(want);await sleep(250);return {ok:true,from:before,to:triggerText()};}
+   }
+   closeMenus();return {ok:false,reason:'could not reopen the model menu'};
  }
  function showFit(fit){
    const el=$('fit');
@@ -281,6 +407,7 @@
        storeActivity({...activity,at:t,status:'responding',confidence:'visible-ui'});
    }else if(activity.status==='responding'&&t-activity.at>12000){
      storeActivity({...activity,at:t,status:'response-ended',confidence:'inferred-ui'});
+     setTimeout(()=>finishTick(true),4000);
    }else if(activity.status==='recent-send'&&t-activity.startedAt>90000){
      storeActivity({...activity,at:t,status:'unknown',confidence:'insufficient-ui'});
    }
@@ -419,6 +546,9 @@
    return [`AI LimitScope page structure v3 · ${location.pathname.replace(/[0-9a-f-]{16,}/gi,'<id>')} · ${new Date().toISOString().slice(0,10)}`,...lines].join('\n').slice(0,40000);
  }
  chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
+   if(message?.type==='ALS_FINISH_OFF'){(async()=>{const f=finish;if(!f?.on){reply({ok:true});return;}
+     const r=await raiseEffort(f.originalTier,f.originalLabel);finish={...f,on:false,endedAt:now(),note:r?.ok?'restored':'restore-failed',label:r?.to||f.label};
+     try{await chrome.storage.local.set({[FINISH]:finish});}catch(_){}reply({ok:!!r?.ok,to:r?.to,reason:r?.reason});})();return true;}
    if(message?.type==='ALS_DIAG'){reply({ok:true,text:pageStructure()});return;}
    if(message?.type==='ALS_PING'){reply({ok:true,conversation:getConversation()});return;}
    if(message?.type==='ALS_PASTE_PROMPT'){reply(pastePrompt(message.text));return;}

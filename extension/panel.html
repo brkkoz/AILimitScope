@@ -95,7 +95,8 @@
    <p class="hint" id="resumeResult" role="status"></p>
   </div>
 
-  <div class="box tool">
+  <!-- v1.8.2: replaced by the cost preview on the ChatGPT page and Finish mode; kept for its code paths. -->
+  <div class="box tool" id="planCard" hidden>
    <div class="tool-head"><div class="tool-icon">✦</div><div><h2>Save Limit plan</h2><p>A step plan for the current chat, based on what's left.</p></div></div>
    <button id="planBtn" class="primary full" type="button">Analyze current task</button>
    <div id="planSummary" class="task-result" hidden></div>
@@ -117,10 +118,10 @@
   </div>
 
   <div class="box tool">
-   <div class="tool-head"><div class="tool-icon">⇣</div><div><h2>Lighter model</h2><p>Lower the model or effort for your <b>next</b> message. A running task is never changed.</p></div></div>
-   <p class="hint lighter-info" id="lighterInfo" role="status"></p>
-   <button id="lighterModelBtn2" class="subtle full" type="button">Switch to a lighter model</button>
-   <p class="hint" id="lighterModelResult2" role="status"></p>
+   <div class="tool-head"><div class="tool-icon">⇣</div><div class="grow"><h2>Finish mode</h2><p>When a prompt may not fit, the ChatGPT page offers a lower level. Finish mode then watches your limit and returns to your own setting when it is comfortable.</p></div><span id="finishPill" class="pill neutral">Off</span></div>
+   <p class="hint" id="finishStatus" role="status"></p>
+   <button id="finishOffBtn" class="subtle full" type="button" hidden>Turn off &amp; restore my setting</button>
+   <p class="muted" id="learnStatus"></p>
   </div>
  </section>
 

@@ -285,6 +285,52 @@
    return five>0.2||week>0.1?{to,tier:light.tier,five,week,useful:five>=USEFUL_SAVING}:null;
  }
 
+ // ---- v1.8.2 Cost preview: what this prompt will likely cost, before it is sent ----
+ // Personal estimates come from the user's own finished tasks; with too few, a cautious
+ // GENERAL estimate (labelled as such) is used. Never invents a personal number.
+ const TIER_FACTOR={light:0.35,standard:0.6,thinking:1,pro:1.5};
+ const GENERAL_FIVE={low:1.5,uncertain:4,high:9,unknown:4}; // 5-hour points on a 'thinking' tier
+ function costPreview(costs,analysis,latest,opts={}){
+   if(!latest||!pct(latest.five)||!pct(latest.week))return {status:'no-data'};
+   const tier=TIERS.includes(analysis?.tier)?analysis.tier:'standard';
+   const fit=fitEstimate(costs,analysis,latest);
+   const personal=fit.status==='estimated';
+   let five,week,samples=fit.samples||0;
+   if(personal){five={...fit.estimate.five};week={...fit.estimate.week};}
+   else{
+     const f=(GENERAL_FIVE[analysis?.band]||GENERAL_FIVE.unknown)*TIER_FACTOR[tier];
+     five={low:f*0.5,mid:f,high:f*1.8};week={low:f/12,mid:f/7,high:f/4};
+   }
+   // Cost on the other tiers: learned medians where there are enough, otherwise scaled from this tier.
+   const cmp=modelCompare(costs,category({signals:analysis?.signals||[]}));
+   const learned=Object.fromEntries((cmp.rows||[]).map(r=>[r.tier,r]));
+   const scale=t=>TIER_FACTOR[t]/TIER_FACTOR[tier];
+   const perTier=TIERS.map(t=>t===tier?{tier:t,five:five.mid,week:week.mid,approx:!personal}:
+     learned[t]&&personal?{tier:t,five:learned[t].five,week:learned[t].week,approx:false}:
+     {tier:t,five:five.mid*scale(t),week:week.mid*scale(t),approx:true});
+   const alarmFive=opts.alarms===false?null:(Number.isFinite(opts.fiveThreshold)?opts.fiveThreshold:20);
+   const alarmWeek=opts.alarms===false?null:(Number.isFinite(opts.weekThreshold)?opts.weekThreshold:10);
+   const judge=(f,w)=>{
+     const after={five:latest.five-f,week:latest.week-w};
+     const wontFit=f>=latest.five||w>=latest.week;
+     // Only warn about the alarm when this task is what takes you below it.
+     const crosses=alarmFive!=null&&latest.five>alarmFive&&after.five<alarmFive?'five':
+       alarmWeek!=null&&latest.week>alarmWeek&&after.week<alarmWeek?'week':null;
+     return {after,wontFit,crosses};
+   };
+   const now=judge(five.mid,week.mid);
+   let suggest=null;
+   if(now.wontFit||now.crosses){
+     const lower=perTier.filter(p=>TIERS.indexOf(p.tier)<TIERS.indexOf(tier)).reverse(); // nearest lower first
+     const ok=lower.find(p=>{const j=judge(p.five,p.week);return !j.wontFit&&!j.crosses;});
+     const pick=ok||lower.at(-1)||null;
+     if(pick){const j=judge(pick.five,pick.week);suggest={tier:pick.tier,five:pick.five,after:j.after,safe:!!ok,approx:pick.approx};}
+   }
+   return {status:'ok',basis:personal?'personal':'general',samples,needed:personal?0:Math.max(0,3-(fit.samples||0)),
+     tier,five,week,after:now.after,wontFit:now.wontFit,crosses:now.crosses,alarm:{five:alarmFive,week:alarmWeek},
+     left:{five:latest.five,week:latest.week},perTier,suggest,risky:!!(now.wontFit||now.crosses)};
+ }
+
  // ---- v1.5 Weekly pace ----
  // Splits what is left of the weekly limit over the remaining days and compares
  // with what was actually used today and the recent average burn.
@@ -312,5 +358,5 @@
    const runOutAt=now+latest.week/perDay*DAY;
    return {...base,status:runOutAt<resetWeekAt?'too-fast':'on-track',perDay,runOutAt};
  }
- return {normalizeEvents,currentTasks,intervals,backtest,buildModel,assessRisk,saveLimitPlan,checkpointPrompt,taskCosts,fitEstimate,category,modelTier,modelCompare,lighterSaving,USEFUL_SAVING,weeklyPace,TIER_LABEL};
+ return {normalizeEvents,currentTasks,intervals,backtest,buildModel,assessRisk,saveLimitPlan,checkpointPrompt,taskCosts,fitEstimate,category,modelTier,modelCompare,lighterSaving,USEFUL_SAVING,costPreview,TIERS,weeklyPace,TIER_LABEL};
 });

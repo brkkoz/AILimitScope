@@ -180,14 +180,6 @@ test('v1.8: a switch is only "useful" from 3 points, and uses the name shown in 
   assert.equal(I.lighterSaving(cmp,'thinking').to,'Instant','falls back to the generic name');
   assert.equal(I.USEFUL_SAVING,3);
 });
-test('v1.8: the lighter card always explains itself instead of disappearing',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
-  const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
-  assert.match(html,/id="lighterInfo"/);
-  assert.doesNotMatch(js,/\$\('lighterModelBtn2'\)\.hidden/,'the Tools button is never hidden');
-  assert.doesNotMatch(js,/Normal chat/,'ChatGPT no longer has a separate chat mode');
-  assert.match(js,/alsModelLabelsV18/);
-});
 test('v1.8.1: Work effort levels map to cost tiers',()=>{
   assert.equal(I.modelTier('6.2 Sol Low'),'light');
   assert.equal(I.modelTier('6.2 Sol Medium'),'standard');
@@ -201,11 +193,6 @@ test('v1.8.1: Work pill is found and its effort slider is lowered, never another
   assert.match(c,/sliderBefore=new Set\(visibleSliders\(\)\)/,'only a slider opened by the click');
   assert.match(c,/key:'ArrowLeft'/);
   assert.match(c,/already on the lowest effort/);
-});
-test('v1.8.1: the lighter card names the current setting and talks about effort',()=>{
-  const js=fs.readFileSync(path.join(__dirname,'..','panel.js'),'utf8');
-  assert.match(js,/You're on \$\{curLabel\}/);
-  assert.match(fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8'),/modelLabel:currentModelLabel\(\)/);
 });
 test('v1.8.1: Work pill is found page-wide only when its whole text is "<version> <name> <effort>"',()=>{
   const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
@@ -240,4 +227,30 @@ test('v1.8.1: new ChatGPT shell markers are read (user bubble, reply body)',()=>
   const c=fs.readFileSync(path.join(__dirname,'..','conversation-extract.js'),'utf8');
   assert.match(c,/\[data-user-message-bubble\]/);
   assert.match(c,/\[data-chatgpt-assistant-response\] \[data-response-body\]/);
+});
+
+test('v1.8.2: cost preview — general estimate first, personal later; alarm crossing suggests a safe lower level',()=>{
+  const L={five:24,week:80,at:Date.now()};
+  const p=I.costPreview([],{band:'uncertain',tier:'pro',signals:[]},L,{fiveThreshold:20,weekThreshold:10});
+  assert.equal(p.basis,'general');assert.equal(p.needed,3);
+  assert.equal(p.crosses,'five','24% − ~6% goes below the 20% alarm');
+  assert.ok(p.risky);assert.equal(p.suggest.tier,'thinking');assert.equal(p.suggest.safe,true);
+  assert.ok(p.suggest.after.five>=20,'the suggested level keeps you above the alarm');
+  const calm=I.costPreview([],{band:'uncertain',tier:'pro',signals:[]},{...L,five:60},{fiveThreshold:20});
+  assert.equal(calm.risky,false);assert.equal(calm.suggest,null);
+  const already=I.costPreview([],{band:'uncertain',tier:'pro',signals:[]},{...L,five:15},{fiveThreshold:20});
+  assert.equal(already.crosses,null,'already below the alarm: no "you will cross it" warning');
+  const off=I.costPreview([],{band:'uncertain',tier:'pro',signals:[]},L,{alarms:false});
+  assert.equal(off.crosses,null,'alarms turned off');
+  assert.equal(I.costPreview([],{},null).status,'no-data');
+});
+test('v1.8.2: Finish mode never sends, only changes the level, and is shown in the panel',()=>{
+  const c=fs.readFileSync(path.join(__dirname,'..','content.js'),'utf8');
+  const fm=c.slice(c.indexOf('// ---- v1.8.2 Cost preview'),c.indexOf(' function showFit('));
+  assert.doesNotMatch(fm,/send-button|submit-prompt|\.submit\(|requestSubmit|key:'Enter'/,'never presses Send');
+  assert.match(fm,/getDraft\(\)\)return/,'never changes the level while the user is typing');
+  assert.match(fm,/never go past the user's own level/);
+  const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
+  for(const id of ['finishPill','finishStatus','finishOffBtn','learnStatus'])assert.match(html,new RegExp(`id="${id}"`));
+  assert.match(html,/id="planCard" hidden/,'Save Limit plan card is retired');
 });

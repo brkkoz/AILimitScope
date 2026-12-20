@@ -3,7 +3,7 @@
  if(!chrome.sidePanel)document.documentElement.classList.add('popup'); // Safari: toolbar popup
  const E=globalThis.AILimitScopeEngine,I=globalThis.AILimitScopeIntelligence,C=globalThis.AILimitScopeContextPlanner,$=id=>document.getElementById(id);
  let lastSaving=null; // last lighter-model suggestion, used by the switch button
- const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18'];
+ const KEYS=['alsUsageV04','alsActivityV04','alsDraftV04','alsSettingsV04','alsLastNotificationV04','alsReaderV05','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','alsPlanProgressV13','alsOfflineStatusV13','alsResumeV15','alsDockStatusV17','alsModelLabelsV18','alsFinishModeV18'];
  let checkpointIdToEdit=null;
  let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:null,draft:null,settings:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10},reader:null};
  const percent=n=>E.isPct(n)?`${Number(n.toFixed(1))}%`:'—';
@@ -76,7 +76,7 @@
    const all=await chrome.storage.local.get(KEYS);
    model.readings=Array.isArray(all.alsUsageV04?.readings)?all.alsUsageV04.readings:[];
    model.live=all.alsUsageV04?.live&&Number.isFinite(all.alsUsageV04.live.at)?all.alsUsageV04.live:null;
-   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.labels=all.alsModelLabelsV18||null;model.resume=all.alsResumeV15||null;
+   model.activity=all.alsActivityV04||null;model.plan=all.alsPlanProgressV13||null;model.offlineStatus=all.alsOfflineStatusV13||null;model.draft=all.alsDraftV04||null;model.labels=all.alsModelLabelsV18||null;model.finish=all.alsFinishModeV18||null;model.resume=all.alsResumeV15||null;
    model.events=Array.isArray(all.alsTaskSignalsV10)?all.alsTaskSignalsV10:[];
    model.checkpoints=Array.isArray(all.alsCheckpointsV10)?all.alsCheckpointsV10:[];
    model.feedback=Array.isArray(all.alsRiskFeedbackV10)?all.alsRiskFeedbackV10:[];
@@ -173,25 +173,23 @@
    // and a lighter setting saved a real amount on your own past tasks (v1.8).
    const needsLighter=(verdict==='risky'||verdict==='unlikely')&&!!saving?.useful;
    $('lighterModelBtn').hidden=!needsLighter;
-   // The Tools card always stays visible and says why it is (not) suggesting a switch.
-   const useful=!!saving?.useful,learned=allCompare.rows.length>=2;
-   const cheapest=allCompare.rows[0],curRow=allCompare.rows.find(r=>r.tier===currentTier);
-   // ChatGPT's picker shows model + effort level ("6.3 Astra Max").
-   const curLabel=String(draft?.modelLabel||model.labels?.[currentTier]||'').slice(0,40);
-   const hasEffort=/\b(minimal|low|medium|high|x-?high|extra high|max)\b/i.test(curLabel);
-   $('lighterInfo').textContent=useful?`Your past tasks on ${saving.to} used ~${fmtPct(saving.five)} less of the 5-hour limit.`:
-     !learned?'After a few finished tasks this card shows which model or effort level uses the least of your limit.':
-     curRow&&cheapest&&curRow.tier===cheapest.tier?`You're already on the most economical setting (~${fmtPct(curRow.five)} per task). Nothing to change.`:
-     `${curLabel?`You're on ${curLabel}. `:''}On your past tasks a lighter ${hasEffort?'effort':'model or effort'} saved less than ${I.USEFUL_SAVING}% of the 5-hour limit, so there's nothing worth changing yet. A suggestion appears here when it would help.`;
-   $('lighterInfo').classList.toggle('good',useful);
-   const btn2=$('lighterModelBtn2');btn2.classList.toggle('primary',useful);btn2.classList.toggle('subtle',!useful);
-   for(const id of ['lighterModelBtn','lighterModelBtn2']){
+   const useful=!!saving?.useful;
+   // ---- Finish mode (v1.8.2) ----
+   const fm=model.finish;
+   setPill('finishPill',fm?.on?'On':'Off',fm?.on?'good':'neutral');
+   $('finishOffBtn').hidden=!fm?.on;
+   $('finishStatus').textContent=fm?.on?`Your setting: ${fm.originalLabel||'—'} · now: ${fm.label||'lower'}. It lowers one more step if the limit gets tight, and switches back when the limit is comfortable again.`:
+     fm?.note==='restored'?`Back on your setting (${fm.label||fm.originalLabel||'—'}).`:
+     fm?.note==='restore-failed'?`Couldn't switch back automatically. Set ${fm.originalLabel||'your level'} again in ChatGPT.`:
+     'Off. It turns on when you pick a lower level from the warning on the ChatGPT page.';
+   $('learnStatus').textContent=costs.length>=3?`Estimates use your own ${costs.length} finished tasks.`:`Personal data: ${costs.length}/3 tasks · until then estimates are general.`;
+   for(const id of ['lighterModelBtn']){
      const btn=$(id);
      if(btn.dataset.busy||btn.dataset.armed)continue;
      btn.disabled=responding;
      btn.textContent=responding?'Available when the reply finishes':
        useful?`Switch to ${saving.to} · saves ~${fmtPct(saving.five)}`:
-       id==='lighterModelBtn'?'Switch next message to a lighter model':'Switch anyway';
+       'Switch next message to a lighter model';
    }
 
    // ---- Plan progress ----
@@ -623,10 +621,19 @@
    }catch(_){$(resultId).textContent='Couldn’t switch. Pick a lighter model in ChatGPT’s menu.';}
    finally{delete btn.dataset.busy;btn.disabled=false;render();}
  }
+ $('finishOffBtn').addEventListener('click',async()=>{
+   const btn=$('finishOffBtn');btn.disabled=true;$('finishStatus').textContent='Switching back…';
+   try{
+     const found=await findChatTab();
+     if(found&&await ensureContent(found.tab.id)){const r=await chrome.tabs.sendMessage(found.tab.id,{type:'ALS_FINISH_OFF'});
+       if(!r?.ok)$('finishStatus').textContent='Turned off. Set your level again in ChatGPT.';}
+     else{await chrome.storage.local.set({alsFinishModeV18:{...(model.finish||{}),on:false,note:'restore-failed',endedAt:Date.now()}});}
+   }catch(_){await chrome.storage.local.set({alsFinishModeV18:{...(model.finish||{}),on:false,note:'restore-failed',endedAt:Date.now()}});}
+   finally{btn.disabled=false;render();}
+ });
  $('planDiagBtn').addEventListener('click',()=>copyPageStructure('planResult'));
  $('checkpointDiagBtn').addEventListener('click',()=>copyPageStructure('checkpointResult'));
  $('lighterModelBtn').addEventListener('click',()=>switchLighter('lighterModelBtn','lighterModelResult'));
- $('lighterModelBtn2').addEventListener('click',()=>switchLighter('lighterModelBtn2','lighterModelResult2'));
 
  // ---- Telegram (user's own bot) ----
  const TG='alsTelegramV12',TG_ORIGIN={origins:['https://api.telegram.org/*']};
