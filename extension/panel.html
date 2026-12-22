@@ -19,7 +19,7 @@
  <section class="page active" data-page="overview" role="tabpanel">
   <div class="box onboard" id="onboardCard" hidden>
    <h2 id="obTitle">If your limit runs short, what should I do?</h2>
-   <label class="choice"><input type="radio" name="obPolicy" value="finish" checked><span><b id="obFinish">Finish the task</b><small id="obFinishSub">Lower the level if needed; if the limit runs out, continue at reset. Your setting comes back afterwards.</small></span></label>
+   <label class="choice"><input type="radio" name="obPolicy" value="finish"><span><b id="obFinish">Finish the task</b><small id="obFinishSub">Lower the level if needed; if the limit runs out, continue at reset. Your setting comes back afterwards.</small></span></label>
    <label class="choice"><input type="radio" name="obPolicy" value="continue"><span><b id="obCont">Only continue</b><small id="obContSub">Don't touch the level; continue at reset.</small></span></label>
    <label class="choice"><input type="radio" name="obPolicy" value="ask"><span><b id="obAsk">Ask me</b><small id="obAskSub">Do nothing by yourself; remind me.</small></span></label>
    <p class="hint" id="obLimitsLead">Don't let me go below:</p>
@@ -28,7 +28,7 @@
     <label id="obWeekLabel">Weekly <span class="threshold-input"><input id="obWeek" inputmode="numeric" type="number" min="0" max="100" step="1" value="10">%</span></label>
    </div>
    <p class="muted" id="obNote">When you're away, Chrome must stay open. With Telegram you can steer it from your phone.</p>
-   <button id="obSave" class="primary full" type="button">Done</button>
+   <button id="obSave" class="primary full" type="button" disabled>Done</button>
   </div>
 
   <div class="box away-card" id="awayCard" hidden>
@@ -122,9 +122,13 @@
  <section class="page" data-page="settings" role="tabpanel" hidden>
   <div class="box channel-card" id="desktopCard">
    <div class="channel-head"><div class="channel-icon desk" aria-hidden="true">▣</div><div class="grow"><h2>ChatGPT desktop app</h2><small id="desktopSub">Limits are per account, so the app's usage shows here too</small></div><span class="pill neutral" id="desktopPill">Off</span></div>
+<!-- store:cut -->
    <label class="setting"><span>Desktop mode <small class="sub">reads your limits in the background and shows them on the app</small></span><input type="checkbox" class="switch" id="desktopModeToggle"></label>
+<!-- store:end -->
+<!--store+ <label class="setting"><span>Desktop mode <small class="sub">keeps one pinned ChatGPT tab open so your limits stay current</small></span><input type="checkbox" class="switch" id="desktopModeToggle"></label> -->
    <button id="miniBtn" class="primary full" type="button">Open mini window</button>
    <p class="hint" id="desktopStatus" role="status"></p>
+<!-- store:cut -->
    <div class="dock-block" id="dockBlock" hidden>
     <div class="dock-row"><div class="grow"><strong>Badge on the ChatGPT app</strong><small id="dockSub">Windows · sits on the app window and follows it</small></div><span class="pill neutral" id="dockPill">Off</span></div>
     <button id="dockDownload" class="primary full" type="button" hidden>Install Windows helper</button>
@@ -141,6 +145,7 @@
     <button id="dockShowBtn" class="subtle full" type="button" hidden>Show the badge again</button>
     <p class="hint" id="dockStatus" role="status"></p>
    </div>
+<!-- store:end -->
   </div>
 
   <div class="box channel-card" id="telegramCard">
@@ -160,6 +165,7 @@
    <p class="hint" id="telegramStatus" role="status"></p>
   </div>
 
+<!-- store:cut -->
   <details class="box channel-card optional-card" id="offlineCard" hidden>
    <summary class="channel-head"><div class="channel-icon cloud" aria-hidden="true">☁</div><div class="grow"><h2>Alerts while the computer is off <span class="opt-tag">Optional</span></h2><small id="offlineSub">Telegram still tells you when a limit resets</small></div><span class="pill neutral" id="offlinePill">Off</span></summary>
    <p class="explain" id="offlineExplain">Telegram alerts normally come only while your computer and Chrome are on. If you want a “your limit reset” message even after you shut the computer down, set up a free Cloudflare helper once (about 15 minutes, no coding). Most people don’t need this.</p>
@@ -178,13 +184,17 @@
    </div>
    <p class="hint" id="offlineStatus" role="status"></p>
   </details>
+<!-- store:end -->
 
   <div class="box">
    <div class="section-heading"><h2>General</h2></div>
    <label class="setting"><span>Show widget on ChatGPT</span><input type="checkbox" class="switch" id="widgetToggle" checked></label>
    <label class="setting"><span>Show the cost line on ChatGPT</span><input type="checkbox" class="switch" id="fitToggle" checked></label>
    <details class="inline-disclosure"><summary>Connection details</summary><p class="muted" id="quotaStatus"></p><p class="muted" id="readerStatus"></p></details>
-   <details class="inline-disclosure"><summary>Privacy</summary><p class="muted">Everything stays on this device. Usage is read from your signed-in ChatGPT tab via an unofficial endpoint that may change. Chats are read only once when a limit runs out, to save a checkpoint. At reset, if your rule allows it, ChatGPT’s own Continue button is pressed in that chat; nothing is typed. Telegram buttons work only from your own chat and only from a fixed menu. Desktop mode keeps one pinned chatgpt.com tab open. The optional Windows helper (badge on the ChatGPT app) receives only the numbers it shows (percentages, reset times, pace); it never sees chats and does not read or change the ChatGPT app. Not affiliated with OpenAI.</p></details>
+<!-- store:cut -->
+   <details class="inline-disclosure"><summary>Privacy</summary><p class="muted">AI LimitScope has no server and no account. Your data stays in this browser. Usage is read inside your signed-in ChatGPT tab through an unofficial endpoint that may change; your ChatGPT sign-in is used only for that request and is never saved. The text you type is checked on this device to estimate its cost and is not saved. When a limit runs out, the open chat is read once and a short continuation note is kept in this browser. If your rule allows it, ChatGPT’s own Continue button is pressed at reset; nothing is typed. If you connect Telegram, alerts, limits, level and task status go to your own bot, never chat text. The optional computer-off helper gets only alert times and short alert texts. The optional desktop badge gets only the numbers it shows. Not affiliated with OpenAI.</p></details>
+<!-- store:end -->
+<!--store+ <details class="inline-disclosure"><summary>Privacy</summary><p class="muted">AI LimitScope has no server and no account. Your data stays in this browser. Usage is read inside your signed-in ChatGPT tab through an unofficial endpoint that may change; your ChatGPT sign-in is used only for that request and is never saved. The text you type is checked on this device to estimate its cost and is not saved. When a limit runs out, the open chat is read once and a short continuation note is kept in this browser. If your rule allows it, ChatGPT’s own Continue button is pressed at reset; nothing is typed. If you connect Telegram, alerts, limits, level and task status go to your own bot, never chat text. Not affiliated with OpenAI.</p></details> -->
    <div class="button-row"><button id="exportBtn" class="subtle" type="button">Export data</button><button id="clearBtn" class="danger-outline" type="button">Clear data</button></div>
   </div>
  </section>

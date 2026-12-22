@@ -312,7 +312,7 @@
      html+=`<div class="pv-auto">${esc(TX.autoDone(autoNote.from,autoNote.to))} <button type="button" data-act="undo">${esc(TX.undo)}</button></div>`;
    html+=`<div class="pv-line" data-act="more" role="button" tabindex="0">${esc(short)} <span class="pv-more">${pvOpen?'⌃':'⌄'}</span></div>`;
    if(pvOpen)html+=`<div class="pv-tiers">${tiers}</div><div class="pv-tiers">${esc(basis)}</div>`;
-   const auto=settings.autoEfficiency!==false;
+   const auto=settings.autoEfficiency===true; // only after the user picked “Finish the task”
    if(p.risky){
      html+=`<div class="pv-warn">${esc(p.wontFit?TX.wontFit(Math.round(p.left[lim]),TX[lim]):TX.crosses(p.alarm[p.crosses],TX[p.crosses]))}</div>`;
      const canFix=p.suggest?.safe&&!undone.has(draft);
@@ -368,7 +368,7 @@
    let override=null;try{override=(await chrome.storage.local.get('alsTaskOverrideV110')).alsTaskOverrideV110;}catch(_){}
    if(override&&now()-override.at>36*3600000)override=null;
    // "Finish the task" (the user's rule, or chosen from Telegram) also covers the steps after the first one.
-   const wantsFinish=override?override.mode==='finish':settings.autoEfficiency!==false;
+   const wantsFinish=override?override.mode==='finish':settings.autoEfficiency===true;
    if((!finish?.on&&!wantsFinish)||override?.mode==='continue'||override?.mode==='stop'||finishBusy||isResponding()||getDraft())return;
    if(!afterReply&&now()-lastFinishTick<60000)return;
    lastFinishTick=now();

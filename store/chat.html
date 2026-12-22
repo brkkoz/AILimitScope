@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Sample chat page</title>
+<style>body{margin:0;height:347px;background:#f7f8fa;color:#20242c;font:14px "Segoe UI",system-ui,sans-serif}main{position:absolute;left:32px;right:32px;bottom:34px}form{background:#fff;border:1px solid #d5dae3;border-radius:16px;padding:14px 16px}#prompt-textarea{outline:0;min-height:42px;line-height:1.5}.toolbar{display:flex;justify-content:flex-end;margin-top:8px}#pill{font:inherit;font-size:12px;border:1px solid #d5dae3;background:#fff;border-radius:99px;padding:4px 11px;color:#444c5a}</style>
+<script>
+window.__listeners=[];const at=Date.now();window.__store={alsUsageV04:{live:{at,five:82,week:74,source:'authenticated-session'},readings:[{at:at-60000,five:82,week:74,source:'authenticated-session'}]},alsReaderV05:{code:'ok',scope:'a'.repeat(64),lastSuccessAt:at,lastAttemptAt:at,resetFiveAt:at+2.4*3600000,resetWeekAt:at+100*3600000},alsSettingsV04:{showWidget:true,showFit:true,onboarded:true,policy:'continue',autoEfficiency:false,autoContinue:true}};
+window.chrome={runtime:{id:'x',sendMessage:async()=>({}),onMessage:{addListener:f=>__listeners.push(f)}},storage:{local:{get:async k=>{const o={};for(const x of [].concat(k))if(x in __store)o[x]=__store[x];return o;},set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+</script>
+<main><form><div contenteditable="true" id="prompt-textarea">Refactor the payment module, add unit tests for refunds and fix the failing build</div><div class="toolbar"><button type="button" id="pill">6.3 Astra High</button></div></form></main>
+<script src="engine.js"></script><script src="intelligence.js"></script><script src="content.js"></script>
+<script>setTimeout(()=>document.getElementById('prompt-textarea').dispatchEvent(new InputEvent('input',{bubbles:true})),400);</script></html>

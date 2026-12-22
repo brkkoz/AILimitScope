@@ -121,6 +121,7 @@ test('limit used up → checkpoint saved, resume armed for the reset, nothing se
   const resetFiveAt=Date.now()+2*HOUR;
   const h=backgroundHarness({usage:{five:1,week:40,scope:'s'.repeat(64),resetFiveAt,resetWeekAt:Date.now()+3*DAY},
     tabs:[{id:7,status:'complete',active:true,incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
+  h.state.alsSettingsV04={onboarded:true,policy:'finish',autoEfficiency:true,autoContinue:true};
   h.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/c/abc-123',tab:{id:7}},()=>{});
   await settle(80);
   const r=h.state.alsResumeV15;
@@ -150,7 +151,7 @@ test('at reset: notification, click pastes the prompt into that chat (not sent) 
 test('auto-resume respects the setting and needs an open conversation',async()=>{
   const usage={five:1,week:40,scope:'s'.repeat(64),resetFiveAt:Date.now()+HOUR};
   const off=backgroundHarness({usage,tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc'}],snapshot:SNAPSHOT});
-  off.state.alsSettingsV04={autoResume:false};
+  off.state.alsSettingsV04={onboarded:true,autoResume:false};
   off.events.message({type:'ALS_READER_READY'},{url:'https://chatgpt.com/c/abc',tab:{id:7}},()=>{});await settle(80);
   assert.equal(off.state.alsResumeV15,undefined);
   const home=backgroundHarness({usage,tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/'}],snapshot:SNAPSHOT});
@@ -160,6 +161,7 @@ test('auto-resume respects the setting and needs an open conversation',async()=>
 test('v1.8.2 at reset: Continue is pressed in the saved chat (background tab), no paste, no focus',async()=>{
   const h=backgroundHarness({usage:{five:50,week:40,scope:'s'.repeat(64)},tabs:[{id:7,status:'complete',incognito:false,url:'https://chatgpt.com/c/abc-123'}],snapshot:SNAPSHOT});
   h.state.alsResumeV15={status:'armed',resetAt:Date.now()-1000,window:'five',text:'',goal:'Refactor payments',conversationUrl:'https://chatgpt.com/c/abc-123'};
+  h.state.alsSettingsV04={onboarded:true,policy:'finish',autoEfficiency:true,autoContinue:true};
   h.events.alarm({name:'als-resume'});
   await new Promise(r=>setTimeout(r,3200));await settle();
   assert.ok(h.sent.some(s=>s.type==='ALS_CLICK_CONTINUE'&&s.id===7));
@@ -309,7 +311,7 @@ test('v1.9: the app keeps the user above their own limits by itself; info is one
   assert.match(c,/function scheduleAuto\(/);
   assert.match(c,/getDraft\(\)!==draft\|\|isResponding\(\)/,'only after typing stopped and never during a reply');
   assert.match(c,/undone\.has\(draft\)/,'after Undo it does not lower again for that prompt');
-  assert.match(c,/settings\.autoEfficiency!==false/);
+  assert.match(c,/settings\.autoEfficiency===true/);
   assert.doesNotMatch(c,/alarms:settings\.lowLimitAlerts/,'limits apply even with notifications off');
   const html=fs.readFileSync(path.join(__dirname,'..','panel.html'),'utf8');
   assert.match(html,/<h2>My limits<\/h2>/);assert.match(html,/name="policy" value="finish"/);

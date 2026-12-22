@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Store image</title><style>
+*{box-sizing:border-box}body{margin:0;width:1280px;height:800px;overflow:hidden;background:#0c1220;color:#f2f5fb;font-family:"Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:1fr 440px;gap:64px;padding:0 84px;align-items:center}
+.mark{display:flex;align-items:center;gap:12px;font-weight:600;font-size:19px;color:#c9d2e4;margin-bottom:34px}.mark img{width:38px}
+h1{font-size:50px;line-height:1.1;letter-spacing:-1px;margin:0 0 20px;max-width:560px}p{font-size:21px;line-height:1.5;color:#b3bed3;margin:0;max-width:520px}
+.frame{height:690px;border-radius:20px;overflow:hidden;border:1px solid #2f3b54;background:#0b111c;box-shadow:0 24px 70px #0008}iframe{border:0;width:412px;height:628px;transform:scale(1.1);transform-origin:0 0;display:block}
+body.chat{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:26px;padding:52px 84px 0}body.chat h1{font-size:44px;max-width:1100px;margin-bottom:12px}body.chat .mark{margin-bottom:18px}body.chat p{max-width:1000px}body.chat .frame{width:100%;height:520px;border-radius:20px 20px 0 0}body.chat iframe{width:740px;height:347px;transform:scale(1.5)}
+body.promo{width:440px;height:280px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:0;padding:0 34px}body.promo .frame,body.promo p{display:none}body.promo h1{font-size:32px;letter-spacing:-.5px;margin:0}body.promo .mark{margin-bottom:18px}
+</style></head><body><div><div class="mark"><img src="icons/icon128.png" alt="">AI LimitScope</div><h1></h1><p></p></div><div class="frame"><iframe></iframe></div>
+<script>
+const at=Date.now(),H=3600000;
+const S={
+ overview:['Keep ChatGPT tasks from stopping halfway','See your 5-hour and weekly limits, when they reset, and how your week is going.','overview'],
+ rule:['Decide once what happens when a limit runs short','Finish the task, only continue it after the reset, or just be asked.','overview'],
+ chat:['Know what a prompt may cost before you send it','The estimate appears next to your limits while you type, and is worked out on your device.','chat'],
+ limits:['Your limits, your rule','Choose how low you want to go. Change your mind at any time.','limits'],
+ telegram:['Steer it from your phone','Optional: connect your own Telegram bot to get alerts and to finish, continue or stop a task.','settings'],
+ promo:['Keep ChatGPT tasks from stopping halfway','','overview']};
+const k=new URLSearchParams(location.search).get('s'),[h,p,tab]=S[k];document.querySelector('h1').textContent=h;document.querySelector('p').textContent=p;
+if(k==='promo'||k==='chat')document.body.className=k;
+const f=document.querySelector('iframe');localStorage.setItem('alsTab',tab);
+f.src=k==='chat'?'chat.html':'tests/panel-harness.html';
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+f.onload=async()=>{if(k==='chat')return;await wait(500);const w=f.contentWindow;
+ const readings=[];for(let i=96;i>0;i--)readings.push({at:at-i*H/2,five:Math.max(30,96-((96-i)%10)*4),week:Math.round(90-(96-i)*.17),source:'authenticated-session'});
+ const s={alsUsageV04:{readings,live:{at:at-5000,five:82,week:74,source:'authenticated-session'}},alsReaderV05:{...w.__storage.alsReaderV05,resetFiveAt:at+2.4*H,resetWeekAt:at+4.2*24*H},
+  alsSettingsV04:{notifications:true,showWidget:true,autoUsage:true,lowLimitAlerts:true,fiveThreshold:20,weekThreshold:10,...(k==='rule'?{}:{onboarded:true,policy:'finish',autoEfficiency:true,autoContinue:true})}};
+ if(k==='telegram')s.alsTelegramV12={enabled:true,botToken:'123456789:'+'A'.repeat(30),chatId:'1234567',chatName:'your bot chat'};
+ await w.chrome.storage.local.set(s);await wait(300);
+ if(k==='rule'){w.document.querySelector('input[name="obPolicy"][value="finish"]').click();}
+ if(k==='telegram')w.document.getElementById('telegramCard').scrollIntoView({block:'center'});
+};
+</script></body></html>

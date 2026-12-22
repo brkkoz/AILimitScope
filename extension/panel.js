@@ -57,7 +57,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
  }
  function renderResume(latest){
    const st=model.resume,armed=st&&['armed','due','retrying'].includes(st.status);
-   const autoC=model.settings.autoContinue!==false; // no switch in the UI: it just works
+   const autoC=model.settings.autoContinue===true; // no switch in the UI: it just works
    $('resumeCard').classList.toggle('armed',!!armed);
    $('resumeArmed').hidden=!armed;$('resumeArmBtn').hidden=!!armed;
    if(armed){
@@ -185,12 +185,12 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
    // ---- Finish mode (v1.8.2) ----
    const fm=model.finish;
    $('finishOffBtn').hidden=!fm?.on;
-   setPill('finishPill',fm?.on?'Saving':model.settings.autoEfficiency!==false?'Auto':'Off',fm?.on?'good':model.settings.autoEfficiency!==false?'normal':'neutral');
+   setPill('finishPill',fm?.on?'Saving':model.settings.autoEfficiency===true?'Auto':'Off',fm?.on?'good':model.settings.autoEfficiency===true?'normal':'neutral');
    $('finishStatus').textContent=fm?.on?`Your setting: ${fm.originalLabel||'—'} · now: ${fm.label||'lower'}. Your own setting comes back when the limit is comfortable.`:
      fm?.note==='restored'?`Back on your setting (${fm.label||fm.originalLabel||'—'}).`:
      fm?.note==='restore-failed'?`Couldn't switch back automatically. Set ${fm.originalLabel||'your level'} again in ChatGPT.`:
-     model.settings.autoEfficiency!==false?`Watching your limits (${model.settings.fiveThreshold??20}% / ${model.settings.weekThreshold??10}%). Nothing to do.`:
-     'Off. Turn on “Keep me above my limits” in Settings.';
+     model.settings.autoEfficiency===true?`Watching your limits (${model.settings.fiveThreshold??20}% / ${model.settings.weekThreshold??10}%). Nothing to do.`:
+     'Off. Choose “Finish the task” in Limits to turn it on.';
    $('learnStatus').textContent=costs.length>=3?`Estimates use your own ${costs.length} finished tasks.`:`Personal data: ${costs.length}/3 tasks · until then estimates are general.`;
    for(const id of ['lighterModelBtn']){
      const btn=$(id);
@@ -279,7 +279,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
    if(currentTab==='insights')graph(shownReadings());
  }
  // ---- v1.10 Rule (decided once), onboarding and the "while you were away" summary ----
- const policyOf=s=>['finish','continue','ask'].includes(s?.policy)?s.policy:s?.autoEfficiency===false?(s?.autoContinue===false?'ask':'continue'):'finish';
+ const policyOf=s=>['finish','continue','ask'].includes(s?.policy)?s.policy:s?.autoEfficiency===true?'finish':s?.autoContinue===true?'continue':'ask';
  const policyFlags=policy=>({policy,autoEfficiency:policy==='finish',autoContinue:policy!=='ask'});
  const OB_TR=/^tr/i.test(navigator.language||'');
  if(OB_TR){
@@ -295,9 +295,10 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
      $('obFive').value=String(model.settings.fiveThreshold??20);$('obWeek').value=String(model.settings.weekThreshold??10);
    }
  }
+ for(const r of document.querySelectorAll('input[name="obPolicy"]'))r.addEventListener('change',()=>{$('obSave').disabled=false;});
  $('obSave').addEventListener('click',async()=>{
    const clamp=v=>Math.max(0,Math.min(100,Number.isFinite(Number(v))?Math.round(Number(v)):0));
-   const policy=document.querySelector('input[name="obPolicy"]:checked')?.value||'finish';
+   const policy=document.querySelector('input[name="obPolicy"]:checked')?.value;if(!policy)return;
    const cur=(await chrome.storage.local.get('alsSettingsV04')).alsSettingsV04||{};
    await chrome.storage.local.set({alsSettingsV04:{...cur,...policyFlags(policy),onboarded:true,fiveThreshold:clamp($('obFive').value),weekThreshold:clamp($('obWeek').value)}});
    await load();
@@ -486,6 +487,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
  $('fitToggle').addEventListener('change',saveSettings);
  $('autoResumeToggle').addEventListener('change',saveSettings);
  $('desktopModeToggle').addEventListener('change',saveSettings);
+// store:cut
  // ---- Badge on the ChatGPT app (v1.7, Windows helper) ----
  const HELPER_VERSION='1.2.0';
  const UA=navigator.userAgent||'';
@@ -567,6 +569,8 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
    for(const ms of [4000,6000,10000,20000]){await sleep(ms);chrome.runtime.sendMessage({type:'ALS_DOCK'}).catch(()=>{});if(model.dock?.state==='connected'&&!olderThan(model.dock.version,HELPER_VERSION))break;}
    dockInstalling='';renderDock();
  });
+// store:end
+//store+  function renderDock(){}
  // ---- Mini window (v1.6) ----
  async function openMini(){
    const url=chrome.runtime.getURL('mini.html');
@@ -624,7 +628,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
  $('exportBtn').addEventListener('click',async()=>{const all=await chrome.storage.local.get(null);delete all.alsTelegramV12;delete all.alsOfflineV13;delete all.alsOfflineDraftV111;exportData(all);});
  $('clearBtn').addEventListener('click',async()=>{
    if(!confirm('Delete AI LimitScope observations, task metadata, notification history, and old v0.2 saved data on this device?'))return;
-   await chrome.storage.local.remove(['alsUsageV04','alsActivityV04','alsLastNotificationV04','alsDraftV04','alsReaderV05','alsArchivedUsageV04','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','pgStateV2','alsVisibleActivity','alsScopeArchiveV15','alsResumeV15']);
+   await chrome.storage.local.remove(['alsUsageV04','alsActivityV04','alsLastNotificationV04','alsDraftV04','alsReaderV05','alsArchivedUsageV04','alsLowLimitAlertStateV07','alsTaskSignalsV10','alsCheckpointsV10','alsRiskFeedbackV10','pgStateV2','alsVisibleActivity','alsScopeArchiveV15','alsResumeV15','alsAwayV110','alsTaskOverrideV110','alsPlanProgressV13']);
    await load();
    chrome.runtime.sendMessage({type:'ALS_AUTO_TOGGLE'}).catch(()=>{});
  });
@@ -761,6 +765,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
    await loadTelegram();$('telegramStatus').textContent='Disconnected.';
  });
 
+// store:cut
  // ---- Computer-off alerts (user's Cloudflare Worker) ----
  const OFF='alsOfflineV13',OFF_DRAFT='alsOfflineDraftV111';
  // Only useful once Telegram works (it sends through the same bot), so it stays out of sight until then.
@@ -829,6 +834,10 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
    await chrome.storage.local.remove(OFF);await loadOffline();$('offlineStatus').textContent='Disconnected.';
  });
 
+// store:end
+//store+  function showOfflineCard(){}
+//store+  function renderOfflineSchedule(){}
+//store+  async function loadOffline(){}
  // ---- Resume after reset (v1.5) ----
  $('resumeArmBtn').addEventListener('click',async()=>{
    const summary=E.evaluate(shownReadings(),model.activity);
@@ -849,7 +858,7 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
      }
      const r=await chrome.runtime.sendMessage({type:'ALS_RESUME_ARM',text:result.ok?result.text:'',goal:result.ok?result.goal:'',conversationUrl:found?.tab?.url||'',
        window:target.window,resetAt:target.resetAt,checkpointId:id});
-     $('resumeResult').textContent=r?.ok?(model.settings.autoContinue!==false?'✓ Saved. At reset ChatGPT’s Continue is pressed in this chat.':'✓ Saved. You’ll get a reminder at reset.'):
+     $('resumeResult').textContent=r?.ok?(model.settings.autoContinue===true?'✓ Saved. At reset ChatGPT’s Continue is pressed in this chat.':'✓ Saved. You’ll get a reminder at reset.'):
        r?.error==='no-checkpoint'?'Open the chat you want to continue first.':`Couldn’t save: ${r?.error||'unknown error'}`;
    }catch(_){$('resumeResult').textContent='Couldn’t save this chat. Nothing was changed.';}
    finally{btn.disabled=false;await load();}

@@ -33,10 +33,17 @@ node --test tests/*.test.js
 Building the Windows helper: `windows-helper\build.cmd` (uses the C# compiler included with Windows), then copy
 `windows-helper\LimitScopeDock.exe` to `extension\helper\AI-LimitScope-Windows-Helper.exe`.
 
+## Chrome Web Store edition
+
+`node tools/build-store.mjs` writes the store edition to `dist/store/` (no helpers, fewer permissions). Listing texts are in
+[`store/LISTING.md`](store/LISTING.md); `node tools/store-shots.mjs` renders the images with sample data.
+
 ## Privacy
 
-Everything stays on the device. Chat text is read only when you ask for it (or, if enabled, once when a
-limit runs out to save a checkpoint). The Telegram token and offline secret are never exported. The
+Full policy: [`PRIVACY.md`](PRIVACY.md).
+
+There is no server. If you connect Telegram, alerts go to your own bot, never chat text. Chat text is read only when you
+ask for it, or once when a limit runs out, after you have answered the first-run question. The Telegram token and offline secret are never exported. The
 Windows helper receives only the numbers it displays and has no network access.
 
 ## Mac and Safari

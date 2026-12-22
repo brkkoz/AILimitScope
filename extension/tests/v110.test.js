@@ -60,6 +60,7 @@ test('rule can be changed from Telegram; it sets the efficiency and continue swi
 });
 test('status answers with limits, task and rule; free text never reaches ChatGPT',async()=>{
   const h=harness({updates:[{update_id:1,message:{chat:{id:Number(CHAT)},text:'/durum'}},{update_id:2,message:{chat:{id:Number(CHAT)},text:'write me a poem'}}]});await settle();
+  h.state.alsSettingsV04={onboarded:true,policy:'finish',autoEfficiency:true,autoContinue:true};
   h.state.alsUsageV04={live:{at:Date.now(),five:42,week:80}};
   h.events.alarm({name:'als-tg-poll'});await settle();
   const msg=h.tg.filter(c=>c.method==='sendMessage');

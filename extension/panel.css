@@ -51,11 +51,10 @@ main{padding:0 14px 12px;max-width:720px;margin:0 auto}
 .warn-btn:hover{background:#4b3a21}.warn-btn:disabled{opacity:.55;cursor:default}
 
 /* Tiles */
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .tile{background:var(--tile);border:1px solid #273247;border-radius:11px;padding:9px 8px;min-width:0;text-align:center}
 .tile span{display:block;color:#9babc0;font-size:9.5px;letter-spacing:.3px}
 .tile strong{display:block;margin-top:4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(max-width:380px){.tiles{grid-template-columns:1fr 1fr}}
 
 /* Pills */
 .pill{display:inline-flex;align-items:center;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap}

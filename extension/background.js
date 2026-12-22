@@ -192,7 +192,8 @@ async function sendTelegram(title,message,cfg=null){
     return {ok:true};
   }catch(error){return {ok:false,error:String(error?.message||error).slice(0,120)};}
 }
-async function notify(idPrefix,title,message,{external=true}={}){
+// externalMessage: what may leave the device when the local text quotes the chat.
+async function notify(idPrefix,title,message,{external=true,externalMessage=message}={}){
   let chromeOk=false,chromeError=null;
   try{
     await chrome.notifications.create(`${idPrefix}-${Date.now()}`,{type:'basic',iconUrl:'icons/icon128.png',priority:2,title,message});
@@ -200,7 +201,7 @@ async function notify(idPrefix,title,message,{external=true}={}){
   }catch(error){chromeError=String(error?.message||error);console.warn('AI LimitScope notification:',error);}
   let telegram=null;
   if(external){
-    try{telegram=await sendTelegram(title,message);}catch(_){telegram={ok:false,error:'failed'};}
+    try{telegram=await sendTelegram(title,externalMessage);}catch(_){telegram={ok:false,error:'failed'};}
   }
   return {chromeOk,chromeError,telegram};
 }
@@ -384,10 +385,13 @@ async function cancelResume(){
   pushOfflineSchedule(true).catch(()=>{});
   return {ok:true};
 }
+// store:cut
 async function offlineEnabled(){
   const cfg=(await chrome.storage.local.get(OFFLINE))[OFFLINE];
   return !!(cfg?.enabled&&cfg.url&&cfg.secret);
 }
+// store:end
+//store+ async function offlineEnabled(){return false;}
 async function fireResume(){
   const st=(await chrome.storage.local.get(RESUME))[RESUME];
   if(!st||!['armed','retrying'].includes(st.status))return {ok:false};
@@ -395,7 +399,7 @@ async function fireResume(){
   const override=await taskOverride();
   if(override?.mode==='stop'){await chrome.storage.local.set({[RESUME]:{...st,status:'cancelled'}});return {ok:false,stopped:true};}
   if(override)await chrome.storage.local.remove(OVERRIDE); // the choice was for this run-out only
-  if(settings.autoContinue!==false&&st.conversationUrl){
+  if(settings.autoContinue===true&&st.conversationUrl){ // only after the user picked a rule
     const r=await autoContinue(st).catch(e=>({ok:false,reason:String(e?.message||e).slice(0,120)}));
     if(r.ok){
       await chrome.storage.local.set({[RESUME]:{...st,status:'continued',continuedAt:Date.now(),started:!!r.started}});
@@ -424,7 +428,7 @@ async function fireResume(){
   // The user's worker already sends the Telegram message for this event when offline alerts are on.
   return notify('als-resume',`Your ${label} limit has reset`,
     `Click to continue${st.goal?`: “${st.goal.slice(0,80)}”`:' where you left off'}. The continuation prompt will be pasted for you to review and send.`,
-    {external:!await offlineEnabled()});
+    {external:!await offlineEnabled(),externalMessage:'Open ChatGPT on your computer to continue where you left off.'});
 }
 // Open (or reuse) the saved chat without stealing focus, then press ChatGPT's Continue button.
 async function autoContinue(st){
@@ -475,7 +479,8 @@ async function continueResume(){
 }
 let autoResumeBusy=false;
 async function maybeAutoResume(latest,resets,settings){
-  if(settings.autoResume===false||autoResumeBusy)return;
+  // Nothing is read from a chat or pressed before the user answered the first-run question.
+  if(settings.onboarded!==true||settings.autoResume===false||autoResumeBusy)return;
   const target=resumeWindow(latest,resets);if(!target)return;
   const existing=(await chrome.storage.local.get(RESUME))[RESUME];
   if(['armed','retrying'].includes(existing?.status)&&Math.abs(existing.resetAt-target.resetAt)<10*60000)return;
@@ -501,7 +506,7 @@ async function maybeAutoResume(latest,resets,settings){
       }
     }
     const armed=await armResume({text:result?.ok?result.text:'',goal:result?.ok?result.goal:'',conversationUrl:tab.url,...target,auto:true,checkpointId:id});
-    const auto=settings.autoContinue!==false;
+    const auto=settings.autoContinue===true;
     if(armed.ok){logAway(T(`${target.window==='week'?'Haftalık':'5 saatlik'} limit bitti; sıfırlanınca (${hhmm(target.resetAt+60000)}) devam edecek`,`${target.window==='week'?'Weekly':'5-hour'} limit used up; continues at reset (${hhmm(target.resetAt+60000)})`)).catch(()=>{});
       tgDecision('out',{window:target.window,resetAt:target.resetAt}).catch(()=>{});}
     if(armed.ok)await notify('als-resume-armed',`${target.window==='week'?'Weekly':'5-hour'} limit used up — task saved`,
@@ -573,7 +578,7 @@ async function sendTelegramKb(text,keyboard){
 async function tgDecision(kind,{window,left,threshold,resetAt}){
   const settings=(await chrome.storage.local.get(SETTINGS))[SETTINGS]||{};
   const lim=window==='week'?T('haftalık','weekly'):T('5 saatlik','5-hour');
-  const rule=POLICY_TEXT[settings.policy||'finish'];
+  const rule=POLICY_TEXT[settings.policy||'ask'];
   const head=kind==='out'?T(`⛔ ${lim} limit bitti`,`⛔ ${lim} limit used up`):T(`⚠ ${lim} limit azaldı: %${Math.round(left)} (sınırın %${threshold})`,`⚠ ${lim} limit low: ${Math.round(left)}% (your limit ${threshold}%)`);
   const when=Number.isFinite(resetAt)?T(` · sıfırlanma ${hhmm(resetAt)}`,` · resets ${hhmm(resetAt)}`):'';
   const tail=T(`Cevap vermezsen kuralın uygulanır: ${rule}.`,`If you don't answer, your rule applies: ${rule}.`);
@@ -591,7 +596,7 @@ async function tgStatusText(){
   if(lvl)lines.push(T(`Seviye: ${lvl}`,`Level: ${lvl}`));
   if(['armed','retrying'].includes(res?.status))lines.push(T(`Sıfırlanınca devam edecek: ${hhmm(res.resetAt+60000)}`,`Will continue at reset: ${hhmm(res.resetAt+60000)}`));
   const o=await taskOverride();
-  lines.push(T(`Kural: ${POLICY_TEXT[s.policy||'finish']}`,`Rule: ${POLICY_TEXT[s.policy||'finish']}`)+(o?T(` · bu görev için: ${POLICY_TEXT[o.mode]||T('Durdur','Stop')}`,` · this task: ${POLICY_TEXT[o.mode]||'Stop'}`):''));
+  lines.push(T(`Kural: ${POLICY_TEXT[s.policy||'ask']}`,`Rule: ${POLICY_TEXT[s.policy||'ask']}`)+(o?T(` · bu görev için: ${POLICY_TEXT[o.mode]||T('Durdur','Stop')}`,` · this task: ${POLICY_TEXT[o.mode]||'Stop'}`):''));
   return lines.join('\n');
 }
 async function applyTgChoice(data){
@@ -658,6 +663,7 @@ ensureTgPolling().catch(()=>{});
 
 // ---- v1.3 Offline alerts: push a schedule of future alerts to the user's Cloudflare Worker ----
 const fmtTime=t=>{try{return new Date(t).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'});}catch(_){return new Date(t).toISOString();}};
+// store:cut
 function buildOfflineSchedule({latest,reader,readings,events,mode,resume},now=Date.now()){
   const out=[];
   const armed=['armed','retrying'].includes(resume?.status)&&Number.isFinite(resume.resetAt)&&resume.resetAt>now?resume:null;
@@ -724,6 +730,8 @@ async function testOffline(){
   }catch(error){return {ok:false,error:String(error?.message||error).slice(0,120)};}
 }
 
+// store:end
+//store+ async function pushOfflineSchedule(){return {ok:false};}
 // Re-check the latest fresh reading immediately after the user changes alert settings.
 async function reevaluateAlerts(){
   const data=await chrome.storage.local.get([USAGE,READER,SETTINGS,LOW_ALERTS]);
@@ -756,6 +764,7 @@ chrome.runtime.onInstalled.addListener(details=>configuration().then(async()=>{
   return check('install');
 }).catch(console.warn));
 
+// store:cut
 // ---- v1.7: badge docked on the ChatGPT desktop app (Windows helper, Native Messaging) ----
 // The helper only receives the numbers shown on the badge; it never sees chat content.
 const DOCK_HOST='com.ailimitscope.dock', DOCK_STATUS='alsDockStatusV17', DOCK_RETRY=25000;
@@ -867,12 +876,15 @@ chrome.storage.onChanged?.addListener((change,area)=>{
   if(dockPort&&DOCK_KEYS.some(k=>change[k]))pushDock().catch(()=>{});
 });
 ensureDock().catch(console.warn);
+// store:end
 chrome.runtime.onStartup.addListener(()=>configuration().then(()=>ensureDesktopTab(true)).then(()=>check('startup')).catch(console.warn));
 chrome.alarms.onAlarm.addListener(a=>{
   if(a.name===RESUME_ALARM){fireResume().catch(console.warn);return;}
   if(a.name===TG_ALARM){pollTelegram().catch(console.warn);return;}
   if(a.name===ALARM||a.name===RETRY_ALARM)check(a.name===RETRY_ALARM?'retry':'alarm').catch(console.warn);
+// store:cut
   if(a.name===ALARM){ensureDock().catch(console.warn);pushDock().catch(()=>{});}
+// store:end
 });
 chrome.tabs.onActivated.addListener(()=>check('tab-activated').catch(console.warn));
 chrome.tabs.onUpdated.addListener((_id,change,tab)=>{
@@ -930,18 +942,22 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
     testNotification().then(sendResponse).catch(error=>sendResponse({ok:false,chromeError:String(error)}));
     return true;
   }
+// store:cut
   if (fromExtension && message?.type==='ALS_TEST_OFFLINE'){
     testOffline().then(sendResponse).catch(()=>sendResponse({ok:false,error:'failed'}));
     return true;
   }
+// store:end
   if (fromExtension && message?.type==='ALS_DESKTOP_MODE'){
     ensureDesktopTab(true).then(r=>{check('manual').catch(()=>{});sendResponse(r);}).catch(()=>sendResponse({ok:false,error:'failed'}));
     return true;
   }
+// store:cut
   if (fromExtension && message?.type==='ALS_DOCK'){
     ensureDock(true).then(sendResponse).catch(()=>sendResponse({ok:false,error:'failed'}));
     return true;
   }
+// store:end
   if (fromExtension && message?.type==='ALS_RESUME_ARM'){
     armResume({text:message.text,goal:message.goal,conversationUrl:message.conversationUrl,window:message.window,resetAt:message.resetAt,checkpointId:message.checkpointId})
       .then(sendResponse).catch(()=>sendResponse({ok:false,error:'failed'}));

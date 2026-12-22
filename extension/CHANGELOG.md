@@ -2,6 +2,13 @@
 
 Decide once; it acts while you are away and tells you what happened.
 
+## 1.12.0
+- Chrome Web Store edition: `node tools/build-store.mjs` builds it without the desktop badge helper, the Cloudflare helper and the `nativeMessaging`/`downloads` permissions.
+- Automatic actions now start only after the first-run question is answered, and no answer is preselected. Before that, no chat is read, no level is lowered and Continue is not pressed.
+- The reset reminder no longer includes the task summary (taken from the chat) in the Telegram message.
+- Clear data also removes the away log and Telegram task choice.
+- New clean icon, shorter name and description, privacy policy (`PRIVACY.md`), and the empty space on Overview is gone.
+
 ## 1.11.0
 - New **Limits** tab (Overview · Insights · Limits · Settings) holds the rule and thresholds.
 - Save now shows a clear saved state: the button turns green ("✓ Saved") and a banner states the active rule. Edits are kept until saved, and a background refresh no longer overwrites them.
