@@ -65,14 +65,15 @@ let model={live:null,readings:[],events:[],checkpoints:[],feedback:[],activity:n
      setPill('resumePill',st.status==='due'?'Ready':st.status==='retrying'?'Trying':'Armed',st.status==='due'?'normal':'warning');
      $('resumeWhenLabel').textContent=autoC?'Continues at':'Reminder';
      $('resumeWhen').textContent=st.status==='due'?'Limit reset — ready':st.status==='retrying'?'Looking for Continue…':whenLabel(st.resetAt+60000);
-     $('resumeSub').textContent=`Your ${label} limit ran out mid-task. It goes on by itself at reset (keep Chrome open).`;
+     $('resumeSub').textContent=`Your ${label} limit ran out. If a task was cut off, it goes on by itself at reset (keep Chrome open).`;
      const seen=st.seen?.length?` Buttons seen: ${st.seen.join(' · ')}`:'';
-     $('resumeGoal').textContent=st.status==='due'&&st.lastError?`ChatGPT showed no Continue button, so nothing was pressed.${seen}`:st.goal?`Task: ${st.goal}`:'';
+     $('resumeGoal').textContent=st.status==='due'&&st.lastError?`ChatGPT showed no Continue button, so nothing was pressed. If your task had finished, there is nothing to do.${seen}`:st.goal?`Task: ${st.goal}`:'';
      $('resumeContinueBtn').textContent=st.text?'Paste continuation prompt':'Open the chat';
      $('resumeContinueBtn').hidden=autoC&&st.status!=='due'; // only needed when Continue was not found
    }else{
      setPill('resumePill',model.settings.autoResume!==false?'Auto':'Off',model.settings.autoResume!==false?'normal':'neutral');
      $('resumeSub').textContent=st?.status==='continued'?`✓ Task continued at ${new Date(st.continuedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} after the reset.`:
+       st?.status==='nothing'?'✓ Limit reset. There was no unfinished task to continue.':
        'Automatic: if the limit runs out mid-task, the task goes on by itself at reset. Nothing to set up.';
      const target=resumeTarget(latest);
      $('resumeArmBtn').hidden=true; // armed automatically when the limit runs out

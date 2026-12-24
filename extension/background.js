@@ -369,12 +369,12 @@ function resumeWindow(latest,resets,now=Date.now()){
     if(latest&&latest[key]<=EXHAUSTED&&Number.isFinite(resets[key])&&resets[key]>now)return {window:key,resetAt:resets[key]};
   return null;
 }
-async function armResume({text,goal,conversationUrl,window,resetAt,auto=false,checkpointId=null}){
+async function armResume({text,goal,conversationUrl,window,resetAt,auto=false,checkpointId=null,midTask=true}){
   if(!Number.isFinite(resetAt)||resetAt<=Date.now())return {ok:false,error:'no-reset-time'};
   const match=String(conversationUrl||'').match(CONV_URL);
   if((typeof text!=='string'||!text.trim())&&!match)return {ok:false,error:'no-checkpoint'};
   const state={status:'armed',armedAt:Date.now(),resetAt,window:window==='week'?'week':'five',
-    text:String(text||'').slice(0,22000),attempts:0,goal:String(goal||'').slice(0,140),conversationUrl:match?match[0]:null,auto:!!auto,checkpointId};
+    text:String(text||'').slice(0,22000),attempts:0,goal:String(goal||'').slice(0,140),conversationUrl:match?match[0]:null,auto:!!auto,checkpointId,midTask:midTask!==false};
   await chrome.storage.local.set({[RESUME]:state});
   await chrome.alarms.create(RESUME_ALARM,{when:resetAt+60000});
   pushOfflineSchedule(true).catch(()=>{});
@@ -410,6 +410,10 @@ async function fireResume(){
       return notify('als-resume-done','Limit reset — task continued',
         `AI LimitScope pressed ChatGPT's “${r.label||'Continue'}”${st.goal?` for “${st.goal.slice(0,70)}”`:''}.`,{external:false});
     }
+    if(st.midTask===false){ // no task was seen when the limit ran out and there is nothing to continue: stay quiet
+      await chrome.storage.local.set({[RESUME]:{...st,status:'nothing',firedAt:Date.now()}});await chrome.alarms.clear(RESUME_ALARM);
+      return {ok:false,nothing:true};
+    }
     const attempts=(st.attempts||0)+1;
     if(attempts<4){ // ChatGPT may show the button a little after the reset: try again in 3 minutes.
       await chrome.storage.local.set({[RESUME]:{...st,status:'retrying',attempts,lastError:r.reason||'',seen:r.seen||[]}});
@@ -417,10 +421,10 @@ async function fireResume(){
       return {ok:false,retry:true};
     }
     await chrome.storage.local.set({[RESUME]:{...st,status:'due',firedAt:Date.now(),attempts,lastError:r.reason||'',seen:r.seen||[]}});
-    await logAway(T('Limit sıfırlandı ama ChatGPT Continue butonu göstermedi; görev bekliyor','Limit reset but ChatGPT showed no Continue button; the task is waiting'));
+    await logAway(T('Limit sıfırlandı ama ChatGPT Continue butonu göstermedi; görev bitmemişse sohbete bak','Limit reset but ChatGPT showed no Continue button; check the chat if the task was not finished'));
     const label=st.window==='week'?'weekly':'5-hour';
     return notify('als-resume',`Your ${label} limit has reset`,
-      st.text?'ChatGPT showed no Continue button. Click to paste the continuation prompt for you to send.':'ChatGPT showed no Continue button. Click to open the chat.',
+      st.text?'ChatGPT showed no Continue button. If your task had finished, there is nothing to do. Otherwise click to paste a continuation prompt for you to send.':'ChatGPT showed no Continue button. If your task had finished, there is nothing to do. Otherwise click to open the chat.',
       {external:!await offlineEnabled()});
   }
   await chrome.storage.local.set({[RESUME]:{...st,status:'due',firedAt:Date.now()}});
@@ -439,7 +443,7 @@ async function autoContinue(st){
   const ask=async wait=>{try{return await chrome.tabs.sendMessage(tab.id,{type:'ALS_CLICK_CONTINUE',wait});}
     catch(_){if(await injectContent(tab.id)){await new Promise(r=>setTimeout(r,600));return chrome.tabs.sendMessage(tab.id,{type:'ALS_CLICK_CONTINUE',wait}).catch(()=>null);}return null;}};
   let r=await ask(15000);
-  if(!r?.ok){ // an old page may not know the limit has reset: reload once and look again
+  if(!r?.ok&&!st.attempts&&st.midTask!==false){ // an old page may not know the limit has reset: reload once and look again
     await chrome.tabs.reload(tab.id);await waitForTab(tab.id);await new Promise(r=>setTimeout(r,3000));
     r=await ask(20000);
   }
@@ -505,12 +509,14 @@ async function maybeAutoResume(latest,resets,settings){
         await chrome.storage.local.set({alsCheckpointsV10:[...(data.alsCheckpointsV10||[]),item].slice(-15)});
       }
     }
-    const armed=await armResume({text:result?.ok?result.text:'',goal:result?.ok?result.goal:'',conversationUrl:tab.url,...target,auto:true,checkpointId:id});
+    // Was a task running, or did one just end, when the limit ran out? Readings can lag a few minutes.
+    const act=(await chrome.storage.local.get(ACTIVITY))[ACTIVITY],midTask=Number.isFinite(act?.at)&&Date.now()-act.at<10*60000;
+    const armed=await armResume({midTask,text:result?.ok?result.text:'',goal:result?.ok?result.goal:'',conversationUrl:tab.url,...target,auto:true,checkpointId:id});
     const auto=settings.autoContinue===true;
-    if(armed.ok){logAway(T(`${target.window==='week'?'Haftalık':'5 saatlik'} limit bitti; sıfırlanınca (${hhmm(target.resetAt+60000)}) devam edecek`,`${target.window==='week'?'Weekly':'5-hour'} limit used up; continues at reset (${hhmm(target.resetAt+60000)})`)).catch(()=>{});
+    if(armed.ok){logAway(T(`${target.window==='week'?'Haftalık':'5 saatlik'} limit bitti; yarım kalan görev varsa ${hhmm(target.resetAt+60000)} gibi devam edecek`,`${target.window==='week'?'Weekly':'5-hour'} limit used up; an unfinished task continues at ${hhmm(target.resetAt+60000)}`)).catch(()=>{});
       tgDecision('out',{window:target.window,resetAt:target.resetAt}).catch(()=>{});}
-    if(armed.ok)await notify('als-resume-armed',`${target.window==='week'?'Weekly':'5-hour'} limit used up — task saved`,
-      auto?`At ${fmtTime(target.resetAt+60000)} I'll press ChatGPT's Continue in this chat so the task goes on. Keep Chrome open.`:
+    if(armed.ok)await notify('als-resume-armed',`${target.window==='week'?'Weekly':'5-hour'} limit used up`,
+      auto?`If a task was cut off, I'll press ChatGPT's Continue in this chat at ${fmtTime(target.resetAt+60000)}. Keep Chrome open.`:
       `I'll remind you at ${fmtTime(target.resetAt+60000)} and paste the continuation prompt into this chat.`,{external:false});
   }finally{autoResumeBusy=false;}
 }

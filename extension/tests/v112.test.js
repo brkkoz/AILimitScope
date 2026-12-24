@@ -12,7 +12,9 @@ function run(dir,{settings,telegram=false,five=1}={}){
     alarms:{get:async n=>alarms[n]||null,create:async(n,a)=>{alarms[n]=a;},clear:async n=>{delete alarms[n];return true;},onAlarm:on('alarm')},
     sidePanel:{setPanelBehavior:async()=>{},open:async()=>{}},windows:{update:async()=>{}},scripting:{executeScript:async()=>[]},
     tabs:{onActivated:on('act'),onUpdated:on('upd'),query:async()=>[{id:7,status:'complete',url:URL_}],get:async id=>({id,status:'complete',url:URL_}),update:async id=>({id}),create:async p=>({id:9,...p}),
+      reload:async()=>{sent.push('RELOAD');},
       sendMessage:async(id,m)=>{sent.push(m.type);
+        if(m.type==='ALS_CLICK_CONTINUE')return {ok:false,reason:'continue-not-found',seen:['New chat','Upgrade']};
         if(m.type==='ALS_FETCH_USAGE')return {ok:true,five,week:60,at:Date.now(),scope:'s'.repeat(64),resetFiveAt:Date.now()+2*HOUR,resetWeekAt:Date.now()+80*HOUR};
         if(m.type==='ALS_CONTEXT_ON_DEMAND')return {conversation:'abc',messages:[{role:'user',text:'Refactor the payment module in src/payments.js and add tests.'},{role:'assistant',text:'Done with the refactor, next I will add tests.'}]};
         return {ok:true};}},
@@ -76,4 +78,16 @@ test('v1.12.1 below the limit the level is lowered after a reply, also the very 
   assert.deepEqual(first.calls,['lower']);assert.equal(first.saved.f.on,true);assert.equal(first.saved.f.originalLabel,'6.3 Astra Max');
   assert.deepEqual((await tick({five:39,settings:{autoEfficiency:true,fiveThreshold:20,weekThreshold:10}})).calls,[]);
   assert.deepEqual((await tick({five:18,settings:{autoEfficiency:false,fiveThreshold:20,weekThreshold:10}})).calls,[]);
+});
+test('v1.12.2 no task when the limit ran out: nothing to continue, no alert, no reload',async()=>{
+  const h=run(root,{settings:FINISH});await ready(h);
+  assert.equal(h.state.alsResumeV15.midTask,false);h.state.alsResumeV15.resetAt=Date.now()-1000;const before=h.notes.length;
+  h.ev.alarm({name:'als-resume'});await new Promise(r=>setTimeout(r,3200));await settle();
+  assert.equal(h.state.alsResumeV15.status,'nothing');assert.equal(h.notes.length,before);assert.ok(!h.sent.includes('RELOAD'));
+});
+test('v1.12.2 a task was running: keeps trying, and only the first try reloads the page',async()=>{
+  const h=run(root,{settings:FINISH});h.state.alsActivityV04={at:Date.now()-30000,status:'responding'};await ready(h);
+  assert.equal(h.state.alsResumeV15.midTask,true);h.state.alsResumeV15={...h.state.alsResumeV15,attempts:1,resetAt:Date.now()-1000};
+  h.ev.alarm({name:'als-resume'});await new Promise(r=>setTimeout(r,3200));await settle();
+  assert.equal(h.state.alsResumeV15.status,'retrying');assert.equal(h.state.alsResumeV15.attempts,2);assert.ok(!h.sent.includes('RELOAD'));
 });

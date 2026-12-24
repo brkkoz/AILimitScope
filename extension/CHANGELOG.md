@@ -2,6 +2,10 @@
 
 Decide once; it acts while you are away and tells you what happened.
 
+## 1.12.2
+- When the limit runs out but no task was running, nothing is reported at the reset. The Continue button is still pressed if ChatGPT shows one.
+- If ChatGPT shows no Continue button, the message says so without claiming a task is waiting, and the page is reloaded at most once.
+
 ## 1.12.1
 - Fixed: with "Finish the task", the level was not lowered after a reply below your limit if it had never been lowered before.
 

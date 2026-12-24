@@ -131,7 +131,7 @@ test('limit used up → checkpoint saved, resume armed for the reset, nothing se
   assert.match(r.text,/payments/i);
   assert.equal(h.alarms['als-resume'].when,resetFiveAt+60000);
   assert.equal(h.state.alsCheckpointsV10.at(-1).source,'auto-limit-reached');
-  assert.ok(h.notes.some(n=>/task saved/i.test(n.title)&&/Continue/.test(n.message)));
+  assert.ok(h.notes.some(n=>/limit used up/i.test(n.title)&&/Continue/.test(n.message)));
   assert.ok(!h.sent.some(s=>s.type==='ALS_PASTE_PROMPT'),'never pastes before the reset');
 });
 test('at reset: notification, click pastes the prompt into that chat (not sent) and clears resume',async()=>{
