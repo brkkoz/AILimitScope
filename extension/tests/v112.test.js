@@ -60,3 +60,20 @@ test('v1.12 store edition worker runs: usage read, limit out → resume armed, T
   assert.ok(h.tg.length&&h.tg.every(c=>c.u.startsWith('https://api.telegram.org/')));assert.ok(!h.tg.some(c=>/payments/.test(c.body)));
   h.ev.alarm({name:Object.keys(h.alarms)[0]});await settle();
 });
+// Runs the real finishTick from content.js with stubs around it.
+async function tick({finish=null,five,settings}){
+  const src=fs.readFileSync(path.join(root,'content.js'),'utf8');
+  const fn=src.slice(src.indexOf('async function finishTick('),src.indexOf(' setInterval(()=>finishTick(false),60000);'));
+  const calls=[],saved={};
+  const ctx=vm.createContext({finish,settings,calls,saved,finishBusy:false,lastFinishTick:0,lastSeenLabel:'',FINISH:'f',now:Date.now,Number,
+    isResponding:()=>false,getDraft:()=>'',freshLatest:()=>({five,week:53}),currentModelLabel:()=>'6.3 Astra Max',currentTier:()=>'pro',getConversation:()=>'abc',
+    switchToLighterModel:async()=>{calls.push('lower');return {ok:true,to:'6.3 Astra Extra High'};},raiseEffort:async()=>{calls.push('raise');return {ok:true};},
+    chrome:{storage:{local:{get:async()=>({}),set:async d=>Object.assign(saved,d)}}}});
+  await vm.runInContext(`${fn};finishTick(true)`,ctx);return {calls,saved};
+}
+test('v1.12.1 below the limit the level is lowered after a reply, also the very first time',async()=>{
+  const first=await tick({five:18,settings:{autoEfficiency:true,fiveThreshold:20,weekThreshold:10}});
+  assert.deepEqual(first.calls,['lower']);assert.equal(first.saved.f.on,true);assert.equal(first.saved.f.originalLabel,'6.3 Astra Max');
+  assert.deepEqual((await tick({five:39,settings:{autoEfficiency:true,fiveThreshold:20,weekThreshold:10}})).calls,[]);
+  assert.deepEqual((await tick({five:18,settings:{autoEfficiency:false,fiveThreshold:20,weekThreshold:10}})).calls,[]);
+});

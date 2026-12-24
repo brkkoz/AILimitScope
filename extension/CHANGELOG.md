@@ -2,6 +2,9 @@
 
 Decide once; it acts while you are away and tells you what happened.
 
+## 1.12.1
+- Fixed: with "Finish the task", the level was not lowered after a reply below your limit if it had never been lowered before.
+
 ## 1.12.0
 - Chrome Web Store edition: `node tools/build-store.mjs` builds it without the desktop badge helper, the Cloudflare helper and the `nativeMessaging`/`downloads` permissions.
 - Automatic actions now start only after the first-run question is answered, and no answer is preselected. Before that, no chat is read, no level is lowered and Continue is not pressed.

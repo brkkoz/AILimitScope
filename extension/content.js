@@ -380,7 +380,7 @@
        const r=await raiseEffort(finish.originalTier,finish.originalLabel);
        finish={...finish,on:false,endedAt:now(),note:r?.ok?'restored':'restore-failed',label:r?.to||finish.label,reason:r?.reason||''};
        await chrome.storage.local.set({[FINISH]:finish});lastSeenLabel='';
-     }else if(afterReply&&(L.five<=a5||L.week<=a7)&&now()-(finish.lastStepAt||0)>120000){
+     }else if(afterReply&&(L.five<=a5||L.week<=a7)&&now()-(finish?.lastStepAt||0)>120000){
        const fromLabel=currentModelLabel(),fromTier=currentTier();
        const r=await switchToLighterModel(null);
        if(r?.ok){
