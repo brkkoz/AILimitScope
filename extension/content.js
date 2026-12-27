@@ -659,7 +659,15 @@
    if(pending)return;pending=true;
    setTimeout(()=>{pending=false;if(!alive())return;detectResponse();observeDraft();},1100);
  });
- observer.observe(document.body||document.documentElement,{childList:true,subtree:true});
+ let watched=document.body||document.documentElement;
+ observer.observe(watched,{childList:true,subtree:true});
+ // ChatGPT may rebuild its page after loading and drop elements it does not know, the widget included.
+ // Put the widget back, and watch the new page body if it was replaced.
+ function keepOnPage(){
+   if(!alive())return;
+   if(document.body&&document.body!==watched){watched=document.body;observer.disconnect();observer.observe(watched,{childList:true,subtree:true});}
+   if(!root.isConnected){document.documentElement.append(root);place();redraw();}
+ }
  // Stop quietly once this instance is orphaned by an extension update/reload.
  function teardown(){
    observer.disconnect();for(const t of timers)clearInterval(t);
@@ -671,6 +679,7 @@
    root.remove();globalThis.__ALS_CONTENT_LIVE__=false;
  }
  timers.push(setInterval(()=>{if(!alive())return teardown();detectResponse();redraw();},10000));
+ timers.push(setInterval(keepOnPage,1500));
  timers.push(setInterval(()=>{if(alive())observeDraft();},2500));
  // Visible plan progress ("3/7 steps" as shown by ChatGPT; never verified).
  let lastPlanKey='';

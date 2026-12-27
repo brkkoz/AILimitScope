@@ -2,6 +2,9 @@
 
 Decide once; it acts while you are away and tells you what happened.
 
+## 1.12.3
+- Fixed: if ChatGPT rebuilt its page after loading, the limit widget disappeared until the tab was refreshed. It now comes back by itself within about two seconds.
+
 ## 1.12.2
 - When the limit runs out but no task was running, nothing is reported at the reset. The Continue button is still pressed if ChatGPT shows one.
 - If ChatGPT shows no Continue button, the message says so without claiming a task is waiting, and the page is reloaded at most once.

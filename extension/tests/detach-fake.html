@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page that redraws itself</title>
+<script>
+// Mimics a page that rebuilds itself after loading and drops elements it does not know.
+window.__store={alsUsageV04:{live:{at:Date.now(),five:64,week:61,source:'authenticated-session'},readings:[]}};window.__listeners=[];
+window.chrome={runtime:{id:'x',onMessage:{addListener:f=>__listeners.push(f)},sendMessage:async()=>({})},
+ storage:{local:{get:async k=>{const o={};for(const x of [].concat(k))if(x in __store)o[x]=__store[x];return o;},set:async d=>Object.assign(__store,d)},onChanged:{addListener:()=>{}}}};
+</script></head><body><main>chat</main>
+<script src="../engine.js"></script><script src="../intelligence.js"></script><script src="../content.js"></script>
+<script>
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),count=()=>document.querySelectorAll('#ai-limitscope-root').length,out=[];
+(async()=>{await wait(500);out.push('start='+count());
+ document.getElementById('ai-limitscope-root')?.remove();await wait(4000);out.push('removed='+count());
+ const b=document.createElement('body');b.innerHTML='<main>redrawn</main>';document.documentElement.replaceChildren(document.head,b);await wait(4000);out.push('redrawn='+count());
+ await wait(4000);out.push('later='+count());document.title=out.join(' ');})();
+</script></body></html>

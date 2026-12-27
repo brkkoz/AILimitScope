@@ -91,3 +91,12 @@ test('v1.12.2 a task was running: keeps trying, and only the first try reloads t
   h.ev.alarm({name:'als-resume'});await new Promise(r=>setTimeout(r,3200));await settle();
   assert.equal(h.state.alsResumeV15.status,'retrying');assert.equal(h.state.alsResumeV15.attempts,2);assert.ok(!h.sent.includes('RELOAD'));
 });
+test('v1.12.3 the widget returns when the page drops it, also after the body is replaced',()=>{
+  const src=fs.readFileSync(path.join(root,'content.js'),'utf8'),i=src.indexOf(' function keepOnPage(){');
+  const fn=src.slice(i,src.indexOf('\n }\n',i)+3),log=[];
+  const doc={body:'new',documentElement:{append:()=>{log.push('append');widget.isConnected=true;}}},widget={isConnected:false};
+  const ctx=vm.createContext({document:doc,root:widget,watched:'old',alive:()=>ctx.up,up:true,place(){},redraw(){},observer:{disconnect(){log.push('off');},observe:b=>log.push('watch '+b)}});
+  vm.runInContext(fn+';keepOnPage();keepOnPage();',ctx);assert.deepEqual(log,['off','watch new','append']);
+  widget.isConnected=false;ctx.up=false;vm.runInContext('keepOnPage()',ctx);assert.equal(log.length,3,'an orphaned copy stays away');
+  assert.match(src,/setInterval\(keepOnPage,1500\)/);
+});
